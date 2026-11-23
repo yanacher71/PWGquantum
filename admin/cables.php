@@ -88,6 +88,10 @@ if (($_GET['export'] ?? '') === 'csv') {
 if (empty($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(32));
 $csrf=$_SESSION['csrf'];
 $message=''; $error='';
+if ($_SERVER['REQUEST_METHOD']==='GET' && !isset($_GET['edit'])) {
+    $message=$_SESSION['cable_save_message']??'';
+    unset($_SESSION['cable_save_message']);
+}
 
 if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['save'])) {
     if (!hash_equals($csrf,(string)($_POST['csrf']??''))) { http_response_code(403); exit('Invalid request.'); }
@@ -126,8 +130,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['save'])) {
             try {
                 $stmt=$pdo->prepare($sql);
                 $stmt->execute([bin2hex(random_bytes(16)),$serial,$model,$fields['cable_family'],$fields['length_mm'],$fields['outer_diameter_mm'],$fields['connector_a'],$fields['connector_b'],$fields['manufacture_date'],$fields['lot_number'],$fields['batch_id'],$fields['status'],$fields['source_doc_id'],$fields['notes']]);
-                $message='Cable record saved.';
             } catch(Throwable $e){ $error=!empty($_POST['duplicate_new']) ? 'Could not create duplicate. Choose a unique serial number and try again.' : 'Could not save cable record.'; }
+            if ($error==='') {
+                $_SESSION['cable_save_message']='Cable record saved.';
+                header('Location: /admin/cables.php', true, 303);
+                exit;
+            }
         }
     }
 }

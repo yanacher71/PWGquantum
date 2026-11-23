@@ -46,6 +46,10 @@ try {
 if (empty($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(32));
 $csrf=$_SESSION['csrf'];
 $message=''; $error='';
+if ($_SERVER['REQUEST_METHOD']==='GET' && !isset($_GET['edit'])) {
+    $message=$_SESSION['batch_save_message']??'';
+    unset($_SESSION['batch_save_message']);
+}
 
 if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['save'])) {
     if (!hash_equals($csrf,(string)($_POST['csrf']??''))) { http_response_code(403); exit('Invalid request.'); }
@@ -99,8 +103,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['save'])) {
             try {
                 $stmt=$pdo->prepare($sql);
                 $stmt->execute([$batchNumber,$fields['cable_family'],$fields['description'],$fields['manufacture_date'],$fields['initial_length_mm'],$fields['remaining_length_mm'],$fields['inner_conductor'],$fields['dielectric'],$fields['dielectric_od_mm'],$fields['outer_conductor'],$fields['braid_pitch_mm'],$fields['process_revision'],$fields['status'],$fields['storage_location'],$fields['document_url'],$fields['notes']]);
-                $message='Batch record saved.';
             } catch(Throwable $e){ $error='Could not save batch record.'; }
+            if ($error==='') {
+                $_SESSION['batch_save_message']='Batch record saved.';
+                header('Location: /admin/batches.php', true, 303);
+                exit;
+            }
         }
     }
 }
