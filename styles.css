@@ -762,6 +762,7 @@ p { color: var(--color-ink-secondary); max-width: 62ch; }
 .scheme-table { max-width: 640px; }
 .spec-table th { color: var(--color-ink-secondary); font-weight: 500; padding-left: 0; }
 .spec-table td { font-weight: 600; }
+#technical-reference .spec-table td { white-space: normal; }
 
 /* Option key */
 .option-key-grid {
