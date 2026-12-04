@@ -58,7 +58,7 @@
           </p>
           <div class="hero-actions">
             <a href="mailto:info@PWGquantum.com?subject=Quote%20Request%20-%20PWG%20Quantum" class="btn btn-primary">Request a Quote</a>
-            <a href="#model-lineup" class="btn btn-secondary">Jump to Full Model Lineup</a>
+            <a href="#c1-configurator" class="btn btn-secondary">Configure a C1 Cable</a>
           </div>
         </div>
         <div class="hero-figure">
@@ -194,27 +194,32 @@
           <p class="section-intro">Every PWG model number follows a consistent, decodable structure.</p>
         </div>
 
-        <div class="scheme-string" role="img" aria-label="PWG dash ARCH dash OD dash TERM dash LEN dash optional NM dash optional LN">
-          PWG&nbsp;&ndash;&nbsp;<span>ARCH</span>&nbsp;&ndash;&nbsp;<span>OD</span>&nbsp;&ndash;&nbsp;<span>TERM</span>&nbsp;&ndash;&nbsp;<span>LEN</span>&nbsp;&ndash;&nbsp;<span>[-NM]</span>&nbsp;&ndash;&nbsp;<span>[-LN]</span>
+        <div class="scheme-string">
+          PWG-<span>ARCH</span>-<span>SIZE</span>-<span>TERM</span>-<span>LEN</span><span>[-NM][-LN][-PS][-I…][-O…][-PL…]</span>
         </div>
 
-        <table class="data-table scheme-table">
-          <thead>
-            <tr>
-              <th>Segment</th>
-              <th>Meaning</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td class="mono">PWG</td><td>Company / technology</td></tr>
-            <tr><td class="mono">ARCH</td><td>Product family &mdash; C1, P1, or X1</td></tr>
-            <tr><td class="mono">OD</td><td>Outer diameter, inches (4 digits)</td></tr>
-            <tr><td class="mono">TERM</td><td>Termination &mdash; see Connector Options</td></tr>
-            <tr><td class="mono">LEN</td><td>Length in millimeters (4 digits)</td></tr>
-            <tr><td class="mono">-NM</td><td>Non-Magnetic option (optional suffix)</td></tr>
-            <tr><td class="mono">-LN</td><td>Low-Noise option (optional suffix)</td></tr>
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="data-table scheme-table">
+            <thead>
+              <tr><th scope="col">Segment</th><th scope="col">Meaning</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="mono">PWG</td><td>Company prefix</td></tr>
+              <tr><td class="mono">ARCH</td><td>Product family &mdash; C1, P1, or X1</td></tr>
+              <tr><td class="mono">SIZE</td><td>Four-digit round size code in inches. <code>0047E</code> is the C1 elliptical 0.047-inch class.</td></tr>
+              <tr><td class="mono">TERM</td><td>Termination &mdash; see Connector Options</td></tr>
+              <tr><td class="mono">LEN</td><td>Length in millimeters (4 digits). Omit for RAW when length is unspecified.</td></tr>
+              <tr><td class="mono">-NM / -LN</td><td>Non-Magnetic / Low-Noise options</td></tr>
+              <tr><td class="mono">-PS</td><td>Improved Phase Stability option</td></tr>
+              <tr><td class="mono">-I… / -O…</td><td>Inner / outer conductor base material. Omit each suffix for standard CuNi30 on C1.</td></tr>
+              <tr><td class="mono">-PL…</td><td>Inner conductor plating. List layers from the base wire outward, each as metal code plus thickness in nanometers.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="section-note">
+          The new geometry and suffixes apply to C1 0047-class configurations. The major and minor
+          dimensions of 0047E and available termination combinations are confirmed during quoting.
+        </p>
 
         <div class="lengths-block">
           <h3>Standard Lengths</h3>
@@ -390,6 +395,107 @@
       </div>
     </section>
 
+    <section class="section" id="c1-configurator">
+      <div class="section-inner">
+        <div class="section-head">
+          <h2>Configure a C1 0047 Cable</h2>
+          <p class="section-intro">
+            Use the generated part number in a quote request. Custom builds are subject to engineering
+            review for availability, dimensions, connector fit, and performance.
+          </p>
+        </div>
+
+        <form id="c1-configuration-form" class="configuration-form" hidden>
+          <div class="configuration-grid">
+            <label>Geometry
+              <select name="geometry">
+                <option value="0047">0047 &mdash; Round</option>
+                <option value="0047E">0047E &mdash; Elliptical</option>
+              </select>
+            </label>
+            <label>Termination
+              <select name="termination">
+                <option value="SMAM">SMAM</option>
+                <option value="SMPM">SMPM</option>
+                <option value="WSMP">WSMP</option>
+                <option value="MIXED">MIXED</option>
+                <option value="RAW">RAW</option>
+              </select>
+            </label>
+            <label>Length (mm)
+              <input type="number" name="length" min="1" max="9999" step="1" value="300">
+            </label>
+            <label>Inner conductor base material
+              <select name="inner">
+                <option value="">CuNi30 (standard)</option>
+                <option value="CN23">CuNi23</option>
+                <option value="CN10">CuNi10</option>
+                <option value="BE">CuBe</option>
+                <option value="PB">Phosphor bronze</option>
+              </select>
+            </label>
+            <label>Outer conductor base material
+              <select name="outer">
+                <option value="">CuNi30 (standard)</option>
+                <option value="CN23">CuNi23</option>
+                <option value="CN10">CuNi10</option>
+                <option value="BE">CuBe</option>
+                <option value="PB">Phosphor bronze</option>
+              </select>
+            </label>
+          </div>
+
+          <fieldset>
+            <legend>Construction options</legend>
+            <div class="configuration-options">
+              <label><input type="checkbox" name="nm"> Non-Magnetic (NM)</label>
+              <label><input type="checkbox" name="ln"> Low-Noise (LN)</label>
+              <label><input type="checkbox" name="ps"> Improved Phase Stability (PS)</label>
+            </div>
+            <p class="section-note">PS is a development option. Phase-stability targets and test conditions are confirmed for each quoted configuration.</p>
+          </fieldset>
+
+          <fieldset>
+            <legend>Inner conductor plating</legend>
+            <p class="section-note" id="c1-plating-order">Add layers in order from the base wire outward. Set each thickness in micrometers (&micro;m).</p>
+            <ol id="c1-plating-layers" class="configuration-layers" aria-describedby="c1-plating-order"></ol>
+            <button type="button" id="c1-add-layer" class="btn btn-secondary btn-small">Add Plating Layer</button>
+            <template id="c1-layer-template">
+              <li class="configuration-layer">
+                <label>Metal
+                  <select name="metal">
+                    <option value="AG">Silver (Ag)</option>
+                    <option value="AU">Gold (Au)</option>
+                    <option value="PD">Palladium (Pd)</option>
+                  </select>
+                </label>
+                <label>Thickness (&micro;m)
+                  <input type="number" name="thickness" min="0.001" step="0.001" inputmode="decimal" required>
+                </label>
+                <button type="button" class="btn btn-secondary btn-small">Remove Layer</button>
+              </li>
+            </template>
+          </fieldset>
+
+          <div class="configuration-result">
+            <label for="c1-part-number">Part number</label>
+            <output id="c1-part-number">PWG-C1-0047-SMAM-0300</output>
+            <p class="section-note" id="c1-configuration-status" role="status"></p>
+            <button id="c1-quote-request" type="submit" class="btn btn-primary">Request a Quote for This Configuration</button>
+          </div>
+        </form>
+
+        <p class="section-note">
+          Material codes are <code>CN23</code> (CuNi23), <code>CN10</code> (CuNi10), <code>BE</code>
+          (CuBe), and <code>PB</code> (phosphor bronze). A missing <code>PL</code> suffix indicates no
+          specified plating. For example, <code>PWG-C1-0047E-SMAM-0300-PS-ICN23-OPB-PLPD750AU110</code>
+          specifies an elliptical cable, the phase-stability option, a CuNi23 inner and phosphor-bronze
+          outer conductor, and 0.750 &micro;m of palladium followed by 0.110 &micro;m of gold.
+          Plating codes are <code>AG</code> (silver), <code>AU</code> (gold), and <code>PD</code> (palladium).
+        </p>
+      </div>
+    </section>
+
     <!-- ===================== TECHNICAL REFERENCE ===================== -->
     <section class="section" id="technical-reference">
       <div class="section-inner technology-inner">
@@ -485,5 +591,6 @@
   </footer>
 
   <script src="script.js"></script>
+  <script src="assets/c1-configurator.js"></script>
 </body>
 </html>
