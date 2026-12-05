@@ -7,6 +7,12 @@
   <meta name="description" content="PWG Quantum (Phononic Waveguides) designs cryogenic cable and interconnect platforms for superconducting qubit control, cryogenic RF/microwave links, and advanced test &amp; measurement. Email us or view the product catalog.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="styles.css">
+  <style>
+    .pwg-photo-row { display:grid; grid-template-columns:minmax(0, 1.6fr) minmax(0, 1fr); gap:clamp(24px, 5vw, 64px); align-items:center; margin-bottom:32px; }
+    .pwg-installation-photo { margin:0; min-width:0; }
+    .pwg-installation-photo img { display:block; width:100%; height:auto; max-height:480px; object-fit:contain; border-radius:8px; }
+    @media(max-width:760px) { .pwg-photo-row { grid-template-columns:1fr; } .pwg-installation-photo img { max-height:420px; } }
+  </style>
   <link rel="canonical" href="https://pwgquantum.com/">
 </head>
 <body>
@@ -68,7 +74,7 @@
         </div>
 
         <div class="hero-figure">
-          <img src="PWGC2.jpg" alt="PWG Quantum cryogenic interconnect illustration">
+          <img src="cryostat-1.jpg" alt="Flexible coaxial cables connected inside a cryostat">
         </div>
       </div>
     </section>
@@ -100,7 +106,8 @@
     <!-- ===================== PRODUCTS ===================== -->
     <section class="section" id="products">
       <div class="section-inner">
-        <div class="section-head">
+        <div class="pwg-photo-row">
+        <div class="section-head" style="margin-bottom:0;">
           <h2>Product Families</h2>
           <p class="section-intro">
             Three cryogenic interconnect platforms, spanning current production hardware through
@@ -113,6 +120,9 @@
             X-Series platforms.
           </p>
           <a href="https://phononicwaveguides.com/catalog.html#c1-configurator" class="btn btn-primary" style="margin-top: 36px;">Request a Quote for C-Series Coax</a>
+        </div>
+
+        <figure class="pwg-installation-photo"><img src="cryostat-3.jpg" alt="Flexible cryogenic coaxial cable routing between cryostat stages" loading="lazy" width="960" height="1280"></figure>
         </div>
 
         <div class="spec-strip">
@@ -372,6 +382,7 @@
           </ul>
         </div>
         <div class="portal-actions" id="portal-placeholder-actions">
+          <figure class="pwg-installation-photo" style="margin-bottom:24px;"><img src="cryostat-2.jpg" alt="PWG cable identification labels with QR codes inside a cryostat" loading="lazy" width="960" height="1280"></figure>
           <button type="button" class="btn btn-secondary" disabled aria-disabled="true">Customer Login &mdash; Coming Soon</button>
           <p class="portal-note">Existing customers can reach support directly at
             <a href="mailto:info@PWGquantum.com?subject=Support%20Request%20-%20PWG%20Quantum">info@PWGquantum.com</a>.
