@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Exercise the actual PHP application with isolated database/files and cookies.
+
+Defaults to SQLite for CI. PWG_TEST_MYSQL_DSN, PWG_TEST_MYSQL_USER and
+PWG_TEST_MYSQL_PASSWORD can target a NEW EMPTY disposable MySQL test database.
+Never supply production credentials. The fixture creates its own cable table.
+"""
+import base64
+import hashlib
+import html
+import http.cookiejar
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+PHP = os.environ.get('PWG_TEST_PHP', 'php')
+checks = 0
+
+
+def check(condition, description):
+    global checks
+    if not condition:
+        raise AssertionError(description)
+    checks += 1
+    print('PASS:', description, flush=True)
+
+
+class Client:
+    def __init__(self, origin):
+        self.origin = origin
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def request(self, path='/portal/', data=None, multipart=None):
+        headers = {}
+        if multipart:
+            boundary = 'PWGTest' + secrets.token_hex(10)
+            body = bytearray()
+            for key, value in multipart[0].items():
+                body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+            body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="qualification.pdf"\r\nContent-Type: application/pdf\r\n\r\n'.encode())
+            body.extend(multipart[1])
+            body.extend(f'\r\n--{boundary}--\r\n'.encode())
+            headers['Content-Type'] = 'multipart/form-data; boundary=' + boundary
+            data = bytes(body)
+        elif data is not None:
+            data = urllib.parse.urlencode(data).encode()
+        request = urllib.request.Request(self.origin + path, data=data, headers=headers)
+        try:
+            response = self.opener.open(request, timeout=10)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            return response.status, response.read(), response.headers, response.geturl()
+
+    def get(self, page='login', **params):
+        return self.request('/portal/?' + urllib.parse.urlencode({'page': page, **params}))
+
+    def post(self, action, page='login', **values):
+        status, body, _, _ = self.get(page)
+        match = re.search(rb'name="csrf" value="([a-f0-9]+)"', body)
+        if not match:
+            raise AssertionError(f'No CSRF form on {page}; status={status}; body={body[:500]!r}')
+        return self.request('/portal/?' + urllib.parse.urlencode({'page': page}), {'csrf': match[1].decode(), 'action': action, **values})
+
+
+with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
+    temp = Path(temporary)
+    admin_password = secrets.token_urlsafe(24)
+    customer_password = secrets.token_urlsafe(24)
+    mysql = os.environ.get('PWG_TEST_MYSQL_DSN')
+    dsn = mysql or 'sqlite:' + str(temp / 'portal.sqlite')
+    config_data = {
+        'portal_environment': 'test', 'portal_test_dsn': dsn,
+        'username': os.environ.get('PWG_TEST_MYSQL_USER', ''),
+        'password': os.environ.get('PWG_TEST_MYSQL_PASSWORD', ''),
+        'portal_storage': str(temp / 'private-files'),
+    }
+    config_path = temp / 'config.php'
+    config_script = r'''$v=json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR);
+    $v['config']['admin_password_hash']=password_hash($v['admin'], PASSWORD_DEFAULT);
+    file_put_contents($v['path'], "<?php\nreturn ".var_export($v['config'],true).";\n");'''
+    subprocess.run([PHP, '-r', config_script], input=json.dumps({'config': config_data, 'admin': admin_password, 'path': str(config_path)}).encode(), check=True, capture_output=True)
+    os.chmod(config_path, 0o600)
+    db_script = r'''$v=json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR);
+    $c=require $v['config']; $db=new PDO($c['portal_test_dsn'],$c['username'],$c['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+    if($db->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite')$db->exec('PRAGMA foreign_keys=ON');
+    $s=$db->prepare($v['sql']);$s->execute($v['params']);echo json_encode($s->fetchAll(),JSON_THROW_ON_ERROR);'''
+
+    def database(sql, params=None):
+        result = subprocess.run([PHP, '-r', db_script], input=json.dumps({'config': str(config_path), 'sql': sql, 'params': params or []}).encode(), check=True, capture_output=True)
+        return json.loads(result.stdout)
+
+    database('CREATE TABLE pwg_cables (id INTEGER PRIMARY KEY' + (' AUTO_INCREMENT' if mysql else ' AUTOINCREMENT') + ',serial_number VARCHAR(32) NOT NULL UNIQUE,model_number VARCHAR(64),length_mm INTEGER,status VARCHAR(24),public_token VARCHAR(32))')
+    database('INSERT INTO pwg_cables (serial_number,model_number,length_mm,status,public_token) VALUES (?,?,?,?,?)', ['TEST-A', 'C1-TEST', 250, 'passed', 'a' * 32])
+    database('INSERT INTO pwg_cables (serial_number,model_number,length_mm,status,public_token) VALUES (?,?,?,?,?)', ['TEST-B', 'C1-TEST', 350, 'testing', 'b' * 32])
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    env = {**os.environ, 'PWG_PORTAL_CONFIG': str(config_path)}
+    (temp / 'sessions').mkdir(mode=0o700)
+    server_log = (temp / 'server.log').open('wb')
+    server = subprocess.Popen([PHP, '-d', 'session.save_path=' + str(temp / 'sessions'), '-d', 'log_errors=1', '-S', f'127.0.0.1:{port}', '-t', str(ROOT)], env=env, stdout=server_log, stderr=subprocess.STDOUT)
+    origin = f'http://127.0.0.1:{port}'
+    try:
+        for _ in range(100):
+            try:
+                with socket.create_connection(('127.0.0.1', port), timeout=.1):
+                    break
+            except OSError:
+                if server.poll() is not None:
+                    raise RuntimeError('PHP server stopped before startup')
+                time.sleep(.05)
+        anonymous = Client(origin)
+        status, body, headers, _ = anonymous.get()
+        check(status == 200 and b'Welcome back' in body, 'Portal starts with the existing configuration and creates only its own tables')
+        check('no-store' in headers['Cache-Control'] and headers['Referrer-Policy'] == 'no-referrer', 'Private pages disable caching and referrers')
+        check('HttpOnly' in headers.get('Set-Cookie', '') and 'SameSite=Lax' in headers.get('Set-Cookie', ''), 'Session cookies are HttpOnly and SameSite')
+        check('script-src' in headers['Content-Security-Policy'], 'Portal applies its content security policy')
+        status, body, _, _ = anonymous.request('/portal/?page=login', {'action': 'admin_customer', 'csrf': 'forged', 'status': 'approved'})
+        check(status == 403 and b'expired' in body, 'Forged CSRF tokens cannot change access')
+        status, body, _, _ = anonymous.post('admin_customer', status='approved', customer_id='a' * 32)
+        check(status == 403 and b'Staff sign-in is required' in body, 'Anonymous callers cannot invoke administrator actions: ' + str((status, re.findall(rb'<div class="notice error"[^>]*>(.*?)</div>', body))))
+        check('admin-login' in anonymous.get('admin')[3], 'Staff pages require authentication')
+        for name, email in [('Alice', 'alice@example.test'), ('Bob', 'bob@example.test')]:
+            status, body, _, _ = anonymous.post('register', page='register', name=name, company=name + ' Laboratory', email=email, password=customer_password, password_confirm=customer_password, status='approved', role='admin')
+            check(status == 200 and b'request has been received' in body, f'{name} can register without gaining privileged access')
+        customers = {row['email']: row for row in database('SELECT * FROM pwg_portal_customers')}
+        alice = customers['alice@example.test']['id']; bob = customers['bob@example.test']['id']
+        check(all(row['status'] == 'pending' for row in customers.values()), 'Registration ignores spoofed approval and role fields')
+        client_a = Client(origin); client_b = Client(origin)
+        check('pending' in client_a.post('login', email='alice@example.test', password=customer_password)[3], 'Pending customers can sign in to an approval notice')
+        check('pending' in client_a.get('documents')[3], 'Pending customers cannot view documents')
+        admin = Client(origin)
+        admin_login_url = admin.post('admin_login', page='admin-login', password=admin_password)[3]
+        check(urllib.parse.parse_qs(urllib.parse.urlparse(admin_login_url).query).get('page') == ['admin'], 'Staff sign-in reuses the existing administrator password')
+        for customer in [alice, bob]:
+            response = admin.post('admin_customer', page='admin', customer_id=customer, status='approved')
+            check(response[0] == 200 and b'Customer access updated' in response[1], 'Staff can approve customer access')
+        check('dashboard' in client_a.post('login', email='alice@example.test', password=customer_password)[3], 'Approved customers reach their dashboard')
+        check('dashboard' in client_b.post('login', email='bob@example.test', password=customer_password)[3], 'A separate customer signs in independently')
+        for customer, number, po in [(alice, 'ORDER-A', 'PO-A'), (bob, 'ORDER-B', 'PO-B')]:
+            status, body, _, _ = admin.post('admin_order', page='admin-orders', customer_id=customer, order_number=number, customer_po=po, status='in_production', currency='EUR', total='2400.00', estimated_ship_date='2027-01-15', tracking_url='', notes='Customer-facing note')
+            check(status == 200 and b'Order saved' in body, f'Staff can create {number}')
+        orders = {row['order_number']: row['id'] for row in database('SELECT id,order_number FROM pwg_portal_orders')}
+        for customer, serial, order in [(alice, 'TEST-A', orders['ORDER-A']), (bob, 'TEST-B', orders['ORDER-B'])]:
+            status, body, _, _ = admin.post('admin_assign', page='admin-cables', customer_id=customer, serial_number=serial, order_id=order)
+            check(status == 200 and b'Cable assigned' in body, 'Existing cable records can be assigned to a customer and order')
+        status, body, _, _ = admin.post('admin_assign', page='admin-cables', customer_id=alice, serial_number='TEST-B', order_id=orders['ORDER-B'])
+        check(b'order must belong' in body and len(database('SELECT * FROM pwg_portal_assignments')) == 2, 'Assignment rejects an order belonging to another customer')
+        body = client_a.get('orders')[1]
+        check(b'ORDER-A' in body and b'ORDER-B' not in body, 'Customers see only their own order list')
+        check(client_a.get('order', id=orders['ORDER-B'])[0] == 404, 'Direct access to another customer order is denied')
+        body = client_a.get('cables')[1]
+        check(b'TEST-A' in body and b'TEST-B' not in body and ('/c/' + 'a' * 32).encode() in body, 'Customers see only their assigned cables with existing QR-token links')
+        pdf = b'%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n'
+        for customer, order, title in [(alice, orders['ORDER-A'], 'Alice report'), (bob, orders['ORDER-B'], 'Bob report')]:
+            csrf = re.search(rb'name="csrf" value="([a-f0-9]+)"', admin.get('admin-documents')[1])[1].decode()
+            status, body, _, _ = admin.request('/portal/?page=admin-documents', multipart=({'csrf': csrf, 'action': 'admin_document', 'customer_id': customer, 'order_id': order, 'title': title, 'category': 'Test report'}, pdf))
+            check(status == 200 and b'Document uploaded' in body, 'Staff can upload a PDF into private document storage')
+        documents = {row['title']: row for row in database('SELECT * FROM pwg_portal_documents')}
+        body = client_a.get('documents')[1]
+        check(b'Alice report' in body and b'Bob report' not in body, 'Document listings are restricted to the customer')
+        own_document = documents['Alice report']; other_document = documents['Bob report']
+        status, content, headers, _ = client_a.get('download', id=own_document['id'])
+        check(status == 200 and content == pdf and headers['Content-Type'] == 'application/pdf', 'An approved customer can download their PDF')
+        check(client_a.get('download', id=other_document['id'])[0] == 404, 'Guessing another document ID never returns the PDF')
+        check('login' in anonymous.get('download', id=own_document['id'])[3], 'Logged-out users cannot download private documents')
+        check((temp / 'private-files' / own_document['storage_key']).is_file(), 'PDF bytes are stored outside the public document root')
+        check('order=' not in client_a.get('order', id="' OR 1=1 --")[3] and client_a.get('order', id="' OR 1=1 --")[0] == 404, 'Malformed record IDs do not broaden database access')
+        payload = '<script>alert("test")</script>'
+        status, body, _, ticket_url = client_a.post('ticket_create', page='support', subject='Cable question', message=payload)
+        ticket = database('SELECT * FROM pwg_portal_tickets')[0]
+        check(status == 200 and b'&lt;script&gt;' in body and payload.encode() not in body, 'Support requests escape customer text')
+        check(client_b.get('ticket', id=ticket['id'])[0] == 404, 'Another customer cannot read the support conversation')
+        csrf = re.search(rb'name="csrf" value="([a-f0-9]+)"', admin.get('admin')[1])[1].decode()
+        status, body, _, _ = admin.request('/portal/?page=ticket&id=' + ticket['id'], {'csrf': csrf, 'action': 'ticket_reply', 'ticket_id': ticket['id'], 'message': 'PWG reply', 'status': 'waiting_for_customer'})
+        check(status == 200 and b'PWG reply' in body and b'Waiting for customer' in body, 'Staff can reply to a support request and update its status')
+        check(b'PWG reply' in client_a.get('ticket', id=ticket['id'])[1], 'Customer sees the staff reply in their conversation')
+        admin.post('admin_customer', page='admin', customer_id=alice, status='suspended')
+        check('login' in client_a.get('documents')[3], 'Suspension immediately revokes an existing customer session')
+        admin.post('admin_customer', page='admin', customer_id=alice, status='approved')
+        status, body, _, _ = admin.post('admin_reset', page='admin', customer_id=alice)
+        match = re.search(rb'page=reset&amp;token=([a-f0-9]{64})', body)
+        check(status == 200 and match is not None, 'Staff can generate a one-time password recovery link')
+        token = match[1].decode()
+        check(database('SELECT token_hash FROM pwg_portal_resets')[0]['token_hash'] == hashlib.sha256(token.encode()).hexdigest(), 'Recovery tokens are hashed in the database')
+        new_password = secrets.token_urlsafe(24)
+        status, body, _, _ = anonymous.post('reset_password', page='reset', token=token, password=new_password, password_confirm=new_password)
+        check(status == 200 and b'Password updated' in body, 'A valid recovery link resets the password')
+        status, body, _, _ = anonymous.post('reset_password', page='reset', token=token, password=new_password, password_confirm=new_password)
+        check(b'invalid or expired' in body, 'A recovery token cannot be reused')
+        check('dashboard' in client_a.post('login', email='alice@example.test', password=new_password)[3], 'The recovered customer can sign in with the new password')
+        status, body, _, _ = client_a.post('change_password', page='account', current_password=new_password, password=customer_password, password_confirm=customer_password)
+        check(status == 200 and b'Password updated' in body, 'A customer can change their own password')
+        check(database('SELECT serial_number FROM pwg_cables ORDER BY serial_number') == [{'serial_number': 'TEST-A'}, {'serial_number': 'TEST-B'}], 'Portal workflows preserve existing cable records')
+        check(len(database('SELECT * FROM pwg_portal_audit')) >= 8, 'Privileged account and sharing changes create an audit record')
+        for _ in range(13):
+            status, _, _, _ = anonymous.post('login', email='rate@example.test', password='wrong-password')
+            if status == 429:
+                break
+        check(status == 429, 'Repeated sign-in attempts are rate limited')
+        server_log.flush()
+        errors = (temp / 'server.log').read_text(errors='replace')
+        check('Fatal error' not in errors and 'Uncaught' not in errors, 'HTTP scenarios finish without uncaught PHP errors')
+        print(f'Customer portal: {checks} integration checks passed ({"MySQL" if mysql else "SQLite"}).', flush=True)
+    except Exception:
+        server_log.flush()
+        log_text = (temp / 'server.log').read_text(errors='replace')
+        important = [line for line in log_text.splitlines() if any(word in line for word in ['Warning', 'Fatal', 'PWG portal', 'Uncaught'])]
+        print('\n'.join(important[-15:]) if important else log_text[-1500:], flush=True)
+        raise
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+        server_log.close()

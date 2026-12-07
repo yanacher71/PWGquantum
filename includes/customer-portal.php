@@ -1,0 +1,345 @@
+<?php
+declare(strict_types=1);
+
+/* Customer accounts extend the existing cable database. Production secrets stay
+ * in the existing pwg-db-config.php above the public document root. */
+function pwg_portal_id(): string { return bin2hex(random_bytes(16)); }
+function pwg_portal_now(): string { return gmdate('Y-m-d H:i:s'); }
+function pwg_portal_h(mixed $value): string {
+    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+function pwg_portal_url(string $page = 'dashboard', array $params = []): string {
+    return '/portal/?' . http_build_query(['page' => $page] + $params);
+}
+function pwg_portal_redirect(string $page, array $params = []): never {
+    header('Location: ' . pwg_portal_url($page, $params), true, 303); exit;
+}
+function pwg_portal_query(PDO $db, string $sql, array $params = []): PDOStatement {
+    $statement = $db->prepare($sql); $statement->execute($params); return $statement;
+}
+function pwg_portal_one(PDO $db, string $sql, array $params = []): ?array {
+    return pwg_portal_query($db, $sql, $params)->fetch() ?: null;
+}
+function pwg_portal_schema(PDO $db): void {
+    try {
+        if ((int)$db->query('SELECT MAX(version) FROM pwg_portal_schema')->fetchColumn() >= 1) return;
+    } catch (PDOException $e) {
+        if (!in_array((string)$e->getCode(), ['42S02', 'HY000'], true)) throw $e;
+    }
+    $suffix = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+    $tables = [
+        'schema' => 'version INTEGER NOT NULL PRIMARY KEY',
+        'customers' => "id CHAR(32) PRIMARY KEY, name VARCHAR(160) NOT NULL, email VARCHAR(254) NOT NULL UNIQUE,
+            company VARCHAR(200) NOT NULL, password_hash VARCHAR(255) NOT NULL, status VARCHAR(16) NOT NULL,
+            auth_version INTEGER NOT NULL DEFAULT 1, created_at VARCHAR(19) NOT NULL, approved_at VARCHAR(19) NULL",
+        'orders' => "id CHAR(32) PRIMARY KEY, customer_id CHAR(32) NOT NULL, order_number VARCHAR(80) NOT NULL UNIQUE,
+            customer_po VARCHAR(100) NOT NULL, status VARCHAR(24) NOT NULL, currency CHAR(3) NOT NULL,
+            total DECIMAL(14,2) NULL, estimated_ship_date VARCHAR(10) NOT NULL, tracking_url TEXT NOT NULL,
+            notes TEXT NOT NULL, created_at VARCHAR(19) NOT NULL, updated_at VARCHAR(19) NOT NULL,
+            FOREIGN KEY (customer_id) REFERENCES pwg_portal_customers(id)",
+        'assignments' => "customer_id CHAR(32) NOT NULL, serial_number VARCHAR(32) NOT NULL, order_id CHAR(32) NULL,
+            created_at VARCHAR(19) NOT NULL, PRIMARY KEY (customer_id, serial_number),
+            FOREIGN KEY (customer_id) REFERENCES pwg_portal_customers(id),
+            FOREIGN KEY (order_id) REFERENCES pwg_portal_orders(id)",
+        'documents' => "id CHAR(32) PRIMARY KEY, customer_id CHAR(32) NOT NULL, order_id CHAR(32) NULL,
+            title VARCHAR(200) NOT NULL, category VARCHAR(40) NOT NULL, original_name VARCHAR(255) NOT NULL,
+            storage_key CHAR(64) NOT NULL, size_bytes INTEGER NOT NULL, created_at VARCHAR(19) NOT NULL,
+            FOREIGN KEY (customer_id) REFERENCES pwg_portal_customers(id),
+            FOREIGN KEY (order_id) REFERENCES pwg_portal_orders(id)",
+        'tickets' => "id CHAR(32) PRIMARY KEY, customer_id CHAR(32) NOT NULL, subject VARCHAR(200) NOT NULL,
+            status VARCHAR(24) NOT NULL, created_at VARCHAR(19) NOT NULL, updated_at VARCHAR(19) NOT NULL,
+            FOREIGN KEY (customer_id) REFERENCES pwg_portal_customers(id)",
+        'messages' => "id CHAR(32) PRIMARY KEY, ticket_id CHAR(32) NOT NULL, author VARCHAR(32) NOT NULL,
+            body TEXT NOT NULL, created_at VARCHAR(19) NOT NULL,
+            FOREIGN KEY (ticket_id) REFERENCES pwg_portal_tickets(id)",
+        'attempts' => 'id CHAR(32) PRIMARY KEY, bucket CHAR(64) NOT NULL, created_at INTEGER NOT NULL',
+        'resets' => "token_hash CHAR(64) PRIMARY KEY, customer_id CHAR(32) NOT NULL, expires_at INTEGER NOT NULL,
+            used INTEGER NOT NULL DEFAULT 0, FOREIGN KEY (customer_id) REFERENCES pwg_portal_customers(id)",
+        'audit' => 'id CHAR(32) PRIMARY KEY, actor VARCHAR(32) NOT NULL, action VARCHAR(60) NOT NULL,
+            entity_id VARCHAR(80) NOT NULL, created_at VARCHAR(19) NOT NULL',
+    ];
+    foreach ($tables as $name => $columns) $db->exec('CREATE TABLE IF NOT EXISTS pwg_portal_' . $name . ' (' . $columns . ')' . $suffix);
+    foreach (['attempts' => 'bucket, created_at', 'orders' => 'customer_id', 'assignments' => 'serial_number',
+        'documents' => 'customer_id', 'tickets' => 'customer_id', 'messages' => 'ticket_id'] as $table => $columns) {
+        try { $db->exec('CREATE INDEX pwg_portal_' . $table . '_lookup ON pwg_portal_' . $table . ' (' . $columns . ')'); }
+        catch (PDOException $e) {
+            $driverCode = (int)($e->errorInfo[1] ?? 0);
+            if ($driverCode !== 1061 && !str_contains($e->getMessage(), 'already exists')) throw $e;
+        }
+    }
+    $insert = $suffix === '' ? 'INSERT OR IGNORE' : 'INSERT IGNORE';
+    $db->exec($insert . ' INTO pwg_portal_schema (version) VALUES (1)');
+}
+function pwg_portal_start(): array {
+    $file = getenv('PWG_PORTAL_CONFIG') ?: dirname(__DIR__, 2) . '/pwg-db-config.php';
+    if (!is_file($file)) throw new RuntimeException('Portal database configuration is unavailable.');
+    $config = require $file;
+    if (!is_array($config) || empty($config['admin_password_hash'])) throw new RuntimeException('Portal administrator is not configured.');
+    $test = ($config['portal_environment'] ?? '') === 'test' && PHP_SAPI === 'cli-server';
+    $https = in_array(strtolower((string)($_SERVER['HTTPS'] ?? '')), ['on', '1'], true);
+    if (!$test && !$https) {
+        header('Location: https://pwgquantum.com' . pwg_portal_url('login'), true, 303); exit;
+    }
+    ini_set('display_errors', '0');
+    ini_set('log_errors', '1');
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => !$test, 'httponly' => true, 'samesite' => 'Lax']);
+    if (!session_start()) throw new RuntimeException('Portal session storage is unavailable.');
+    if (isset($_SESSION['pwg_portal_last_seen']) && time() - (int)$_SESSION['pwg_portal_last_seen'] > 3600) {
+        $_SESSION = []; session_regenerate_id(true);
+    }
+    $_SESSION['pwg_portal_last_seen'] = time();
+    $_SESSION['pwg_portal_csrf'] ??= bin2hex(random_bytes(32));
+    header('Cache-Control: private, no-store, max-age=0');
+    header('Referrer-Policy: no-referrer');
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    header('X-Robots-Tag: noindex, nofollow, noarchive');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    $options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false];
+    $dsn = $test && isset($config['portal_test_dsn']) ? $config['portal_test_dsn']
+        : 'mysql:host=' . $config['host'] . ';dbname=' . $config['database'] . ';charset=utf8mb4';
+    $db = new PDO($dsn, $config['username'] ?? null, $config['password'] ?? null, $options);
+    if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') $db->exec('PRAGMA foreign_keys = ON');
+    pwg_portal_schema($db);
+    $customer = null;
+    if (!empty($_SESSION['pwg_customer_id'])) {
+        $customer = pwg_portal_one($db, 'SELECT id,name,email,company,status,auth_version,created_at FROM pwg_portal_customers WHERE id=?', [$_SESSION['pwg_customer_id']]);
+        if (!$customer || $customer['status'] === 'suspended' || (int)$customer['auth_version'] !== (int)($_SESSION['pwg_customer_version'] ?? 0)) {
+            unset($_SESSION['pwg_customer_id'], $_SESSION['pwg_customer_version']); $customer = null;
+        }
+    }
+    return ['db' => $db, 'config' => $config, 'customer' => $customer,
+        'admin' => ($_SESSION['pwg_admin'] ?? false) === true, 'test' => $test];
+}
+function pwg_portal_input(string $name, int $max = 200, bool $required = true): string {
+    $value = $_POST[$name] ?? '';
+    if (!is_string($value)) throw new InvalidArgumentException('Invalid form value.');
+    $value = trim($value);
+    if (($required && $value === '') || strlen($value) > $max || str_contains($value, "\0")) throw new InvalidArgumentException('Check the ' . str_replace('_', ' ', $name) . ' field.');
+    return $value;
+}
+function pwg_portal_password(): string {
+    $password = $_POST['password'] ?? null;
+    if (!is_string($password) || strlen($password) < 12 || strlen($password) > 72 || str_contains($password, "\0")) {
+        throw new InvalidArgumentException('Use a password between 12 and 72 bytes.');
+    }
+    if ($password !== ($_POST['password_confirm'] ?? null)) throw new InvalidArgumentException('The passwords do not match.');
+    return $password;
+}
+function pwg_portal_audit(PDO $db, array $ctx, string $action, string $id = ''): void {
+    pwg_portal_query($db, 'INSERT INTO pwg_portal_audit (id,actor,action,entity_id,created_at) VALUES (?,?,?,?,?)',
+        [pwg_portal_id(), $ctx['admin'] ? 'admin' : ($ctx['customer']['id'] ?? 'anonymous'), $action, $id, pwg_portal_now()]);
+}
+function pwg_portal_rate(PDO $db, string $bucket, int $limit): void {
+    $key = hash('sha256', $bucket);
+    $count = (int)pwg_portal_query($db, 'SELECT COUNT(*) FROM pwg_portal_attempts WHERE bucket=? AND created_at>?', [$key, time() - 900])->fetchColumn();
+    if ($count >= $limit) { http_response_code(429); throw new InvalidArgumentException('Too many attempts. Please try again in 15 minutes.'); }
+    pwg_portal_query($db, 'INSERT INTO pwg_portal_attempts (id,bucket,created_at) VALUES (?,?,?)', [pwg_portal_id(), $key, time()]);
+}
+function pwg_portal_require_customer(array $ctx): array {
+    if (!$ctx['customer']) pwg_portal_redirect('login');
+    if ($ctx['customer']['status'] !== 'approved') pwg_portal_redirect('pending');
+    return $ctx['customer'];
+}
+function pwg_portal_owner(PDO $db, string $table, string $id, array $ctx): ?array {
+    if (!in_array($table, ['orders', 'documents', 'tickets'], true) || !preg_match('/\A[a-f0-9]{32}\z/D', $id)) return null;
+    if ($ctx['admin']) return pwg_portal_one($db, 'SELECT * FROM pwg_portal_' . $table . ' WHERE id=?', [$id]);
+    if (!$ctx['customer'] || $ctx['customer']['status'] !== 'approved') return null;
+    return pwg_portal_one($db, 'SELECT * FROM pwg_portal_' . $table . ' WHERE id=? AND customer_id=?', [$id, $ctx['customer']['id']]);
+}
+function pwg_portal_customer(PDO $db, string $id): array {
+    $customer = pwg_portal_one($db, 'SELECT id,name,email,company,status FROM pwg_portal_customers WHERE id=?', [$id]);
+    if (!$customer || $customer['status'] !== 'approved') throw new InvalidArgumentException('Select an approved customer.');
+    return $customer;
+}
+function pwg_portal_order_for_customer(PDO $db, string $id, string $customer): ?string {
+    if ($id === '') return null;
+    if (!pwg_portal_one($db, 'SELECT id FROM pwg_portal_orders WHERE id=? AND customer_id=?', [$id, $customer])) throw new InvalidArgumentException('The order must belong to the selected customer.');
+    return $id;
+}
+function pwg_portal_storage(array $config): string {
+    $directory = $config['portal_storage'] ?? dirname(__DIR__, 2) . '/pwg-portal-storage';
+    if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) throw new RuntimeException('Private document storage is unavailable.');
+    $directory = realpath($directory);
+    $root = realpath($_SERVER['DOCUMENT_ROOT'] ?? dirname(__DIR__));
+    if (!$directory || ($root && ($directory === $root || str_starts_with($directory, $root . DIRECTORY_SEPARATOR)))) throw new RuntimeException('Document storage must be outside the public website.');
+    return $directory;
+}
+function pwg_portal_flash(string $message): void { $_SESSION['pwg_portal_flash'] = $message; }
+function pwg_portal_reset_create(PDO $db, string $customerId): string {
+    $token = bin2hex(random_bytes(32));
+    pwg_portal_query($db, 'UPDATE pwg_portal_resets SET used=1 WHERE customer_id=? AND used=0', [$customerId]);
+    pwg_portal_query($db, 'INSERT INTO pwg_portal_resets (token_hash,customer_id,expires_at,used) VALUES (?,?,?,0)', [hash('sha256', $token), $customerId, time() + 3600]);
+    return $token;
+}
+function pwg_portal_action(array $ctx): void {
+    $db = $ctx['db'];
+    if (!is_string($_POST['csrf'] ?? null) || !hash_equals($_SESSION['pwg_portal_csrf'], $_POST['csrf'])) {
+        http_response_code(403); throw new InvalidArgumentException('Your form expired. Refresh the page and try again.');
+    }
+    $action = pwg_portal_input('action', 40);
+    if (str_starts_with($action, 'admin_') && $action !== 'admin_login' && !$ctx['admin']) { http_response_code(403); throw new InvalidArgumentException('Staff sign-in is required.'); }
+    if ($action === 'logout') { $_SESSION = []; session_regenerate_id(true); pwg_portal_redirect('login'); }
+    if (in_array($action, ['login', 'admin_login', 'register'], true)) {
+        pwg_portal_rate($db, $action . ':ip:' . ($_SERVER['REMOTE_ADDR'] ?? ''), $action === 'register' ? 8 : 30);
+    }
+    if ($action === 'login') {
+        $email = strtolower(pwg_portal_input('email', 254));
+        pwg_portal_rate($db, 'login:email:' . $email, 12);
+        $user = pwg_portal_one($db, 'SELECT * FROM pwg_portal_customers WHERE email=?', [$email]);
+        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+        if (!$user || strlen($password) > 72 || !password_verify($password, $user['password_hash']) || $user['status'] === 'suspended') {
+            throw new InvalidArgumentException('Email or password is incorrect, or access is unavailable.');
+        }
+        session_regenerate_id(true); unset($_SESSION['pwg_admin']);
+        $_SESSION['pwg_customer_id'] = $user['id']; $_SESSION['pwg_customer_version'] = $user['auth_version'];
+        pwg_portal_redirect($user['status'] === 'approved' ? 'dashboard' : 'pending');
+    }
+    if ($action === 'admin_login') {
+        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+        if (!password_verify($password, $ctx['config']['admin_password_hash'])) throw new InvalidArgumentException('The staff password is incorrect.');
+        session_regenerate_id(true); unset($_SESSION['pwg_customer_id'], $_SESSION['pwg_customer_version']);
+        $_SESSION['pwg_admin'] = true; pwg_portal_redirect('admin');
+    }
+    if ($action === 'register') {
+        $name = pwg_portal_input('name', 160); $company = pwg_portal_input('company', 200);
+        $email = strtolower(pwg_portal_input('email', 254));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Enter a valid email address.');
+        $hash = password_hash(pwg_portal_password(), PASSWORD_DEFAULT);
+        if (!pwg_portal_one($db, 'SELECT id FROM pwg_portal_customers WHERE email=?', [$email])) {
+            $id = pwg_portal_id();
+            pwg_portal_query($db, 'INSERT INTO pwg_portal_customers (id,name,email,company,password_hash,status,auth_version,created_at) VALUES (?,?,?,?,?,\'pending\',1,?)', [$id, $name, $email, $company, $hash, pwg_portal_now()]);
+            pwg_portal_audit($db, $ctx, 'customer.registered', $id);
+        }
+        pwg_portal_flash('Your request has been received. PWG will review your access. If you already have an account, sign in.');
+        pwg_portal_redirect('login');
+    }
+    if ($action === 'reset_password') {
+        $token = pwg_portal_input('token', 64); $password = pwg_portal_password();
+        if (!preg_match('/\A[a-f0-9]{64}\z/D', $token)) throw new InvalidArgumentException('The recovery link is invalid or expired.');
+        $db->beginTransaction();
+        try {
+            $hash = hash('sha256', $token);
+            $record = pwg_portal_one($db, 'SELECT customer_id FROM pwg_portal_resets WHERE token_hash=? AND used=0 AND expires_at>?', [$hash, time()]);
+            if (!$record || pwg_portal_query($db, 'UPDATE pwg_portal_resets SET used=1 WHERE token_hash=? AND used=0 AND expires_at>?', [$hash, time()])->rowCount() !== 1) {
+                throw new InvalidArgumentException('The recovery link is invalid or expired.');
+            }
+            pwg_portal_query($db, 'UPDATE pwg_portal_customers SET password_hash=?,auth_version=auth_version+1 WHERE id=?', [password_hash($password, PASSWORD_DEFAULT), $record['customer_id']]);
+            $db->commit();
+        } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+        unset($_SESSION['pwg_customer_id'], $_SESSION['pwg_customer_version']);
+        pwg_portal_flash('Password updated. Sign in with your new password.'); pwg_portal_redirect('login');
+    }
+    if ($action === 'admin_customer') {
+        $id = pwg_portal_input('customer_id', 32); $status = pwg_portal_input('status', 16);
+        if (!in_array($status, ['approved', 'pending', 'suspended'], true)) throw new InvalidArgumentException('Invalid account status.');
+        if (!pwg_portal_one($db, 'SELECT id FROM pwg_portal_customers WHERE id=?', [$id])) throw new InvalidArgumentException('Customer not found.');
+        pwg_portal_query($db, 'UPDATE pwg_portal_customers SET status=?,approved_at=?,auth_version=auth_version+1 WHERE id=?', [$status, $status === 'approved' ? pwg_portal_now() : null, $id]);
+        pwg_portal_audit($db, $ctx, 'customer.' . $status, $id); pwg_portal_flash('Customer access updated.'); pwg_portal_redirect('admin');
+    }
+    if ($action === 'admin_reset') {
+        $id = pwg_portal_input('customer_id', 32);
+        if (!pwg_portal_one($db, 'SELECT id FROM pwg_portal_customers WHERE id=?', [$id])) throw new InvalidArgumentException('Customer not found.');
+        $_SESSION['pwg_portal_recovery'] = ['customer_id' => $id, 'token' => pwg_portal_reset_create($db, $id)];
+        pwg_portal_audit($db, $ctx, 'customer.recovery_created', $id); pwg_portal_redirect('admin');
+    }
+    if ($action === 'admin_order') {
+        $customer = pwg_portal_customer($db, pwg_portal_input('customer_id', 32));
+        $id = pwg_portal_input('order_id', 32, false); $number = pwg_portal_input('order_number', 80);
+        $existing = $id !== '' ? pwg_portal_owner($db, 'orders', $id, $ctx) : null;
+        if ($id !== '' && (!$existing || $existing['customer_id'] !== $customer['id'])) throw new InvalidArgumentException('The customer on an existing order cannot be changed.');
+        $status = pwg_portal_input('status', 24);
+        if (!in_array($status, ['acknowledged', 'in_production', 'shipped', 'delivered', 'on_hold'], true)) throw new InvalidArgumentException('Invalid order status.');
+        $currency = pwg_portal_input('currency', 3); if (!in_array($currency, ['USD', 'EUR', 'GBP'], true)) throw new InvalidArgumentException('Invalid currency.');
+        $total = pwg_portal_input('total', 16, false);
+        if ($total !== '' && (!preg_match('/\A\d{1,12}(?:\.\d{1,2})?\z/D', $total) || (float)$total > 999999999999.99)) throw new InvalidArgumentException('Enter a valid order total.');
+        $date = pwg_portal_input('estimated_ship_date', 10, false);
+        if ($date !== '' && (!preg_match('/\A\d{4}-\d{2}-\d{2}\z/D', $date) || date('Y-m-d', (int)strtotime($date)) !== $date)) throw new InvalidArgumentException('Enter a valid shipment date.');
+        $tracking = pwg_portal_input('tracking_url', 2000, false);
+        if ($tracking !== '' && (!filter_var($tracking, FILTER_VALIDATE_URL) || parse_url($tracking, PHP_URL_SCHEME) !== 'https' || parse_url($tracking, PHP_URL_USER) !== null)) throw new InvalidArgumentException('Tracking links must use HTTPS.');
+        $values = [$number, pwg_portal_input('customer_po', 100, false), $status, $currency, $total === '' ? null : $total, $date, $tracking, pwg_portal_input('notes', 4000, false), pwg_portal_now()];
+        if ($existing) pwg_portal_query($db, 'UPDATE pwg_portal_orders SET order_number=?,customer_po=?,status=?,currency=?,total=?,estimated_ship_date=?,tracking_url=?,notes=?,updated_at=? WHERE id=?', [...$values, $id]);
+        else { $id = pwg_portal_id(); pwg_portal_query($db, 'INSERT INTO pwg_portal_orders (order_number,customer_po,status,currency,total,estimated_ship_date,tracking_url,notes,updated_at,id,customer_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [...$values, $id, $customer['id'], pwg_portal_now()]); }
+        pwg_portal_audit($db, $ctx, 'order.saved', $id); pwg_portal_flash('Order saved.'); pwg_portal_redirect('admin-orders');
+    }
+    if ($action === 'admin_assign') {
+        $customer = pwg_portal_customer($db, pwg_portal_input('customer_id', 32));
+        $serial = strtoupper(pwg_portal_input('serial_number', 32));
+        if (!preg_match('/\A[A-Z0-9_-]{1,32}\z/D', $serial) || !pwg_portal_one($db, 'SELECT serial_number FROM pwg_cables WHERE serial_number=?', [$serial])) throw new InvalidArgumentException('Select a serial number that exists in Cable Admin.');
+        $order = pwg_portal_order_for_customer($db, pwg_portal_input('order_id', 32, false), $customer['id']);
+        $exists = pwg_portal_one($db, 'SELECT customer_id FROM pwg_portal_assignments WHERE customer_id=? AND serial_number=?', [$customer['id'], $serial]);
+        if ($exists) pwg_portal_query($db, 'UPDATE pwg_portal_assignments SET order_id=? WHERE customer_id=? AND serial_number=?', [$order, $customer['id'], $serial]);
+        else pwg_portal_query($db, 'INSERT INTO pwg_portal_assignments (customer_id,serial_number,order_id,created_at) VALUES (?,?,?,?)', [$customer['id'], $serial, $order, pwg_portal_now()]);
+        pwg_portal_audit($db, $ctx, 'cable.assigned', $serial); pwg_portal_flash('Cable assigned.'); pwg_portal_redirect('admin-cables');
+    }
+    if ($action === 'admin_unassign') {
+        $customer = pwg_portal_input('customer_id', 32); $serial = pwg_portal_input('serial_number', 32);
+        pwg_portal_query($db, 'DELETE FROM pwg_portal_assignments WHERE customer_id=? AND serial_number=?', [$customer, $serial]);
+        pwg_portal_audit($db, $ctx, 'cable.unassigned', $serial); pwg_portal_flash('Cable removed from this customer account.'); pwg_portal_redirect('admin-cables');
+    }
+    if ($action === 'admin_document') {
+        $customer = pwg_portal_customer($db, pwg_portal_input('customer_id', 32));
+        $order = pwg_portal_order_for_customer($db, pwg_portal_input('order_id', 32, false), $customer['id']);
+        $title = pwg_portal_input('title', 200); $category = pwg_portal_input('category', 40);
+        if (!in_array($category, ['Invoice', 'Order acknowledgment', 'Test report', 'Specification', 'Other'], true)) throw new InvalidArgumentException('Invalid document category.');
+        $file = $_FILES['document'] ?? null;
+        if (!is_array($file) || ($file['error'] ?? 1) !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null) || !is_uploaded_file($file['tmp_name'])) throw new InvalidArgumentException('Choose a PDF to upload.');
+        $size = filesize($file['tmp_name']);
+        if (!$size || $size > 10 * 1024 * 1024 || file_get_contents($file['tmp_name'], false, null, 0, 5) !== '%PDF-') throw new InvalidArgumentException('Upload a valid PDF no larger than 10 MB.');
+        $key = bin2hex(random_bytes(32)); $target = pwg_portal_storage($ctx['config']) . '/' . $key;
+        if (!move_uploaded_file($file['tmp_name'], $target)) throw new RuntimeException('The document could not be stored.');
+        chmod($target, 0600); $id = pwg_portal_id();
+        try { pwg_portal_query($db, 'INSERT INTO pwg_portal_documents (id,customer_id,order_id,title,category,original_name,storage_key,size_bytes,created_at) VALUES (?,?,?,?,?,?,?,?,?)', [$id, $customer['id'], $order, $title, $category, substr(basename((string)($file['name'] ?? 'document.pdf')), 0, 255), $key, $size, pwg_portal_now()]); }
+        catch (Throwable $e) { unlink($target); throw $e; }
+        pwg_portal_audit($db, $ctx, 'document.uploaded', $id); pwg_portal_flash('Document uploaded.'); pwg_portal_redirect('admin-documents');
+    }
+    if ($action === 'ticket_create') {
+        $user = pwg_portal_require_customer($ctx); $subject = pwg_portal_input('subject', 200); $body = pwg_portal_input('message', 10000);
+        pwg_portal_rate($db, 'ticket:' . $user['id'], 15); $id = pwg_portal_id();
+        $db->beginTransaction();
+        try {
+            pwg_portal_query($db, 'INSERT INTO pwg_portal_tickets (id,customer_id,subject,status,created_at,updated_at) VALUES (?,?,?,\'open\',?,?)', [$id, $user['id'], $subject, pwg_portal_now(), pwg_portal_now()]);
+            pwg_portal_query($db, 'INSERT INTO pwg_portal_messages (id,ticket_id,author,body,created_at) VALUES (?,?,?,?,?)', [pwg_portal_id(), $id, $user['id'], $body, pwg_portal_now()]); $db->commit();
+        } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+        pwg_portal_redirect('ticket', ['id' => $id]);
+    }
+    if ($action === 'ticket_reply') {
+        if (!$ctx['admin']) pwg_portal_require_customer($ctx);
+        $ticket = pwg_portal_owner($db, 'tickets', pwg_portal_input('ticket_id', 32), $ctx);
+        if (!$ticket) { http_response_code(404); throw new InvalidArgumentException('Support request not found.'); }
+        $body = pwg_portal_input('message', 10000);
+        pwg_portal_rate($db, 'reply:' . ($ctx['customer']['id'] ?? 'admin'), 40);
+        $status = $ctx['admin'] ? pwg_portal_input('status', 24) : 'open';
+        if (!in_array($status, ['open', 'waiting_for_customer', 'resolved'], true)) throw new InvalidArgumentException('Invalid request status.');
+        $db->beginTransaction();
+        try {
+            pwg_portal_query($db, 'INSERT INTO pwg_portal_messages (id,ticket_id,author,body,created_at) VALUES (?,?,?,?,?)', [pwg_portal_id(), $ticket['id'], $ctx['admin'] ? 'admin' : $ctx['customer']['id'], $body, pwg_portal_now()]);
+            pwg_portal_query($db, 'UPDATE pwg_portal_tickets SET status=?,updated_at=? WHERE id=?', [$status, pwg_portal_now(), $ticket['id']]); $db->commit();
+        } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+        pwg_portal_redirect('ticket', ['id' => $ticket['id']]);
+    }
+    if ($action === 'change_password') {
+        if (!$ctx['customer']) pwg_portal_redirect('login');
+        $user = pwg_portal_one($db, 'SELECT password_hash FROM pwg_portal_customers WHERE id=?', [$ctx['customer']['id']]);
+        $current = is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '';
+        pwg_portal_rate($db, 'password:' . $ctx['customer']['id'], 10);
+        if (!$user || !password_verify($current, $user['password_hash'])) throw new InvalidArgumentException('The current password is incorrect.');
+        $password = pwg_portal_password();
+        pwg_portal_query($db, 'UPDATE pwg_portal_customers SET password_hash=?,auth_version=auth_version+1 WHERE id=?', [password_hash($password, PASSWORD_DEFAULT), $ctx['customer']['id']]);
+        $_SESSION['pwg_customer_version'] = (int)$ctx['customer']['auth_version'] + 1; session_regenerate_id(true);
+        pwg_portal_flash('Password updated. Other sessions have been signed out.'); pwg_portal_redirect('account');
+    }
+    throw new InvalidArgumentException('Unknown action.');
+}
+function pwg_portal_download(array $ctx, string $id): never {
+    $doc = pwg_portal_owner($ctx['db'], 'documents', $id, $ctx);
+    if (!$doc || !preg_match('/\A[a-f0-9]{64}\z/D', $doc['storage_key'])) { http_response_code(404); exit('Document not found.'); }
+    $path = pwg_portal_storage($ctx['config']) . '/' . $doc['storage_key'];
+    if (!is_file($path)) { http_response_code(404); exit('Document not found.'); }
+    session_write_close();
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: attachment; filename="document.pdf"; filename*=UTF-8\'\'' . rawurlencode($doc['original_name']));
+    header('Content-Length: ' . filesize($path)); readfile($path); exit;
+}
