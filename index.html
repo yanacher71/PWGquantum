@@ -39,7 +39,7 @@
           <li><a href="catalog.html">Catalog</a></li>
           <li><a href="why-pwg.html">Why PWG</a></li>
           <li><a href="#contact">Contact</a></li>
-          <li><a href="#portal">Customer Portal</a></li>
+          <li><a href="/portal/">Customer Portal</a></li>
         </ul>
       </nav>
 
@@ -235,20 +235,14 @@
     <!-- ===================== MISSION ===================== -->
 
 
-    <!-- ===================== CUSTOMER PORTAL (placeholder) ===================== -->
-    <!--
-      Architecture note: this section is a static placeholder. When the authenticated
-      customer portal is built, replace #portal-placeholder-actions with a real
-      login/link component and update the nav item's href if the portal moves to
-      its own subdomain or route. No other section depends on this markup.
-    -->
+    <!-- ===================== CUSTOMER PORTAL ===================== -->
     <section class="section section-alt" id="portal">
       <div class="section-inner portal-inner">
         <div class="portal-copy">
-          <h2>Customer Portal &mdash; Coming Soon</h2>
+          <h2>Customer Portal</h2>
           <p>
-            We're building a dedicated customer portal so you can manage your account and
-            hardware in one place. Once live, it will provide:
+            Access the hardware and documentation shared with your approved customer
+            account, and stay in touch with the PWG team:
           </p>
           <ul class="option-list">
             <li>Order history</li>
@@ -258,9 +252,10 @@
             <li>Support requests</li>
           </ul>
         </div>
-        <div class="portal-actions" id="portal-placeholder-actions">
+        <div class="portal-actions">
           <figure class="pwg-installation-photo" style="margin-bottom:24px;"><img src="cryostat-2.jpg" alt="PWG cable identification labels with QR codes inside a cryostat" loading="lazy" width="960" height="1280"></figure>
-          <button type="button" class="btn btn-secondary" disabled aria-disabled="true">Customer Login &mdash; Coming Soon</button>
+          <a href="/portal/" class="btn btn-primary">Customer Sign In</a>
+          <a href="/portal/?page=register" class="btn btn-secondary">Request Access</a>
           <p class="portal-note">Existing customers can reach support directly at
             <a href="mailto:info@PWGquantum.com?subject=Support%20Request%20-%20PWG%20Quantum">info@PWGquantum.com</a>.
           </p>
@@ -322,7 +317,7 @@
         <a href="catalog.html">Catalog</a>
         <a href="why-pwg.html">Why PWG</a>
         <a href="#contact">Contact</a>
-        <a href="#portal">Customer Portal</a>
+        <a href="/portal/">Customer Portal</a>
       </nav>
       <p class="footer-copy">&copy; <span id="footer-year"></span> PWG Quantum. All rights reserved.</p>
     </div>

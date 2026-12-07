@@ -1,5 +1,12 @@
-name: Cable access checks
+name: Cable and customer portal checks
 on:
+  push:
+    branches: [main]
+    paths:
+      - '**.php'
+      - '.htaccess'
+      - 'portal/**'
+      - 'tests/**'
   pull_request:
     paths:
       - '**.php'
@@ -7,14 +14,33 @@ on:
       - 'migrations/**'
       - 'tests/**'
       - '.github/workflows/cable-access.yml'
+      - 'portal/**'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   php:
     runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MARIADB_DATABASE: pwg_portal_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, pdo_sqlite, ctype
+          coverage: none
       - name: PHP syntax
         run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n 1 php -l
       - name: Authorization policy tests
@@ -27,3 +53,12 @@ jobs:
 
       - name: Drive pagination and retry tests
         run: php -n tests/measurement-drive.php
+
+      - name: Customer portal integration tests
+        run: python3 tests/customer-portal-http.py
+
+      - name: Customer portal MariaDB integration tests
+        env:
+          PWG_TEST_MYSQL_DSN: 'mysql:host=127.0.0.1;port=3306;dbname=pwg_portal_test;charset=utf8mb4'
+          PWG_TEST_MYSQL_USER: root
+        run: python3 tests/customer-portal-http.py
