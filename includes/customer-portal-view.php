@@ -42,7 +42,7 @@ $customers = $ctx['admin'] ? pwg_portal_query($db, "SELECT id,name,email,company
 $allOrders = $ctx['admin'] ? pwg_portal_query($db, 'SELECT id,customer_id,order_number FROM pwg_portal_orders ORDER BY created_at DESC')->fetchAll() : [];
 $owner = $ctx['customer']['id'] ?? '';
 ?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title><?=ph($title)?> | PWG Customer Portal</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/portal/assets/portal.css?v=1"><script src="/portal/assets/portal.js?v=1" defer></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title><?=ph($title)?> | PWG Customer Portal</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/portal/assets/portal.css?v=2"><script src="/portal/assets/portal.js?v=2" defer></script></head>
 <body class="<?=$authPage ? 'auth-body' : 'workspace-body'?>">
 <?php if ($authPage): ?>
 <header class="auth-header"><a class="brand" href="/"><img src="/logo.gif" alt="" width="36" height="36"><span>PWG Quantum<small>Customer Portal</small></span></a><a href="/">Main website</a></header>
