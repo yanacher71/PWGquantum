@@ -50,15 +50,7 @@
     #products .catalog-cta { flex-wrap:wrap; gap:12px; }
     #performance-data .pwg-photo-row { align-items:center; }
     #performance-data .section-head { margin-bottom:0; }
-    .performance-shot { position:relative; overflow:hidden; aspect-ratio:1280 / 923; border-radius:5px; }
-    .performance-shot img {
-      position:absolute;
-      top:50%;
-      left:50%;
-      width:72.109375%;
-      max-width:none;
-      transform:translate(-50%, -50%) rotate(90deg);
-    }
+    #performance-data .pwg-home-photo img { aspect-ratio:1280 / 923; object-fit:contain; background:#0b1f33; }
     @media (max-width:800px) {
       #performance-data .pwg-home-photo { width:100%; max-width:500px; margin-inline:0; }
     }
@@ -247,9 +239,7 @@
             </p>
           </div>
           <figure class="pwg-home-photo">
-            <div class="performance-shot">
-              <img src="photo_2026-12-04_15-46-40.jpg" alt="Flexible PWG coaxial cable with connectors on a gray background" width="923" height="1280" loading="lazy">
-            </div>
+            <img src="assets/pwg-cable-dark.webp" alt="Flexible PWG coaxial cable on a dark background (retouched product photo)" width="1120" height="808" loading="lazy">
           </figure>
         </div>
 
