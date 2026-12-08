@@ -7,14 +7,36 @@
   <meta name="description" content="PWG Quantum engineering approach, applications, technology and mission.">
   <link rel="stylesheet" href="styles.css?v=2">
   <style>
+    #why-pwg { padding-block:clamp(34px, 5vw, 68px); }
+    .why-intro {
+      display:grid;
+      grid-template-columns:minmax(0, 1.18fr) minmax(0, .82fr);
+      gap:clamp(24px, 4vw, 56px);
+      align-items:center;
+    }
     .masthead-copy h1 { margin-bottom:16px; }
-    .pwg-photo-row { display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, .9fr); gap:48px; align-items:start; margin-bottom:32px; }
-    .pwg-installation-photo { margin:0; min-width:0; }
-    .pwg-installation-photo img { display:block; width:100%; height:auto; max-height:480px; object-fit:contain; border-radius:8px; }
-    #hero { padding-bottom:32px; }
-    #products { padding-top:24px; }
-    #products .pwg-installation-photo img { height:300px; max-height:300px; object-fit:cover; object-position:center; border:1px solid var(--color-border); border-radius:var(--radius-sm); }
-    @media(max-width:760px) { .pwg-photo-row { grid-template-columns:1fr; gap:24px; } #products .pwg-installation-photo { max-width:320px; margin:0 auto; } .pwg-installation-photo img { max-height:420px; } }
+    .why-intro .section-intro + p { margin-top:16px; }
+    .why-photo {
+      min-width:0;
+      margin:0;
+      padding:8px;
+      border:1px solid var(--color-border);
+      border-radius:10px;
+      background:var(--color-surface);
+    }
+    .why-photo img {
+      width:100%;
+      height:auto;
+      aspect-ratio:4 / 3;
+      object-fit:cover;
+      object-position:center 64%;
+      border-radius:5px;
+    }
+    .why-photo figcaption { padding:8px 4px 3px; font-size:.84rem; color:var(--color-ink-secondary); }
+    @media (max-width:800px) {
+      .why-intro { grid-template-columns:minmax(0, 1fr); }
+      .why-photo { width:100%; max-width:500px; }
+    }
   </style>
   <link rel="canonical" href="https://pwgquantum.com/why-pwg.html">
 </head>
@@ -52,19 +74,17 @@
 
   <main id="top" style="padding-top:var(--header-height);">
     <section class="section" id="why-pwg">
-      <div class="section-inner">
-        <div class="section-head masthead-copy">
+      <div class="section-inner why-intro">
+        <div class="masthead-copy">
           <h1 class="hero-title">Built for the Coupled System</h1>
           <p class="section-intro">Conventional cryogenic coax is often optimized for insertion loss or cost alone.</p>
+          <p>PWG engineers flexibility, low loss, thermal performance, and channel density together, from a single cryostat to multi-rack systems.</p>
         </div>
-        <p>
-          PWG engineers flexibility, low loss, thermal performance, and channel density together, from a single cryostat to multi-rack systems.
-        </p>
+        <figure class="why-photo">
+          <img src="PWGC1.jpg" alt="Braided PWG coaxial cables connected to a gold-colored plate inside a cryostat" width="1087" height="1280">
+          <figcaption>PWG cryogenic coax installed in a cryostat.</figcaption>
+        </figure>
       </div>
-         <!--div class="hero-figure">
-          <img src="PWGC6.jpg" alt="PWG Quantum cryogenic interconnect illustration">
-        </div>
-    </div -->
     </section>
 
     <section class="section section-alt" id="applications">
