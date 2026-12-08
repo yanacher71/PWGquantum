@@ -54,6 +54,9 @@
     @media (max-width:800px) {
       #performance-data .pwg-home-photo { width:100%; max-width:500px; margin-inline:0; }
     }
+    #portal .portal-buttons { align-items:end; }
+    #portal .portal-new-customer { display:grid; gap:4px; justify-items:start; }
+    #portal .portal-new-customer p { font-size:.86rem; font-weight:600; }
   </style>
   <link rel="canonical" href="https://pwgquantum.com/">
 </head>
@@ -297,7 +300,10 @@
           <figure class="portal-photo"><img src="cryostat-2.jpg" alt="PWG cable identification labels with QR codes inside a cryostat" loading="lazy" width="960" height="1280"></figure>
           <div class="portal-buttons">
             <a href="/portal/" class="btn btn-primary">Customer Sign In</a>
-            <a href="/portal/?page=register" class="btn btn-secondary">Request Access</a>
+            <div class="portal-new-customer">
+              <p>New to the portal?</p>
+              <a href="/portal/?page=register" class="btn btn-secondary">Request Access</a>
+            </div>
           </div>
           <p class="portal-note">Existing customers can reach support directly at
             <a href="mailto:info@PWGquantum.com?subject=Support%20Request%20-%20PWG%20Quantum">info@PWGquantum.com</a>.
