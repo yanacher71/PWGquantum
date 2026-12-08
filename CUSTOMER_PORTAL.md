@@ -62,14 +62,23 @@ development server and is never enabled by the production configuration.
 
 ## Password recovery and communication
 
-Customers can use **Orders → Request a quote** to submit a new request without
-placing an order. They can follow it from **Your quote requests** in Orders.
-Staff find the resulting **Quote request:** conversation in **Support** and reply
-there. Orders are created separately after the commercial details are confirmed.
+Customers use **Orders → Request a quote** to configure and send several
+cables in one request. The public catalog anchor opens the same configurator
+without requiring a portal account. For an approved customer, contact name, organization and email
+come only from that account. The request also appears in Orders and in their
+Support conversation. Guests must verify via a single-use
+link before PWG receives their list. Sending a quote request never places an
+order and does not create a guest account.
 
-This release does not send automated email. After approving an account, staff
-share the portal link with the customer. Support conversations remain inside
-the portal; staff should check the Support tab for new requests.
+Verified requests are stored in **Quote requests** in the staff portal. The
+server also sends one email containing the complete item list. If email
+handoff fails, the request remains visible to staff with that status.
+The server uses PHP mail and defaults to `info@pwgquantum.com` for both From
+and the internal RFQ inbox. Optional `rfq_from` and `rfq_recipient` entries
+in private configuration override these. Confirm that the selected sender is
+enabled on Hostinger, and verify real inbox delivery before relying on email.
+Unconfirmed requests expire after one hour; expired pending rows are removed
+on the next submission. There are no automated approval or support emails.
 
 Customers can change their own password in **Account**. For a forgotten
 password, staff first verify the requester, then select **Create reset link**.

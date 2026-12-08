@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/customer-rfq.php';
 
 /* Customer accounts extend the existing cable database. Production secrets stay
  * in the existing pwg-db-config.php above the public document root. */
@@ -24,7 +25,7 @@ function pwg_portal_schema(PDO $db): void {
     $version = 0;
     try {
         $version = (int)$db->query('SELECT MAX(version) FROM pwg_portal_schema')->fetchColumn();
-        if ($version >= 2) return;
+        if ($version >= 3) return;
     } catch (PDOException $e) {
         if (!in_array((string)$e->getCode(), ['42S02', 'HY000'], true)) throw $e;
     }
@@ -79,6 +80,16 @@ function pwg_portal_schema(PDO $db): void {
         UNIQUE (customer_id, serial_number), FOREIGN KEY (customer_id) REFERENCES pwg_portal_customers(id)
     )" . $suffix);
     $db->exec($insert . ' INTO pwg_portal_schema (version) VALUES (2)');
+    $db->exec("CREATE TABLE IF NOT EXISTS pwg_portal_rfq (
+        id CHAR(32) PRIMARY KEY, customer_id CHAR(32) NULL, subject VARCHAR(160) NOT NULL,
+        contact VARCHAR(160) NOT NULL, company VARCHAR(200) NOT NULL, email VARCHAR(254) NOT NULL,
+        items TEXT NOT NULL, notes TEXT NOT NULL, needed_by VARCHAR(10) NOT NULL,
+        token_hash CHAR(64) NULL UNIQUE, expires_at INTEGER NOT NULL, created_at VARCHAR(19) NOT NULL,
+        received_at VARCHAR(19) NULL, notified INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY (customer_id) REFERENCES pwg_portal_customers(id)
+    )" . $suffix);
+    $db->exec($insert . ' INTO pwg_portal_schema (version) VALUES (3)');
+
 }
 function pwg_portal_start(): array {
     $file = getenv('PWG_PORTAL_CONFIG') ?: dirname(__DIR__, 2) . '/pwg-db-config.php';
@@ -211,6 +222,7 @@ function pwg_portal_action(array $ctx): void {
         http_response_code(403); throw new InvalidArgumentException('Your form expired. Refresh the page and try again.');
     }
     $action = pwg_portal_input('action', 40);
+    if (in_array($action, ['rfq_submit','rfq_confirm'], true)) pwg_rfq_action($ctx, $action);
     if (str_starts_with($action, 'admin_') && $action !== 'admin_login' && !$ctx['admin']) { http_response_code(403); throw new InvalidArgumentException('Staff sign-in is required.'); }
     if ($action === 'logout') { $_SESSION = []; session_regenerate_id(true); pwg_portal_redirect('login'); }
     if (in_array($action, ['login', 'admin_login', 'register'], true)) {

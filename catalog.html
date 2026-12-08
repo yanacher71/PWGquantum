@@ -396,101 +396,10 @@
     <section class="section" id="c1-configurator">
       <div class="section-inner">
         <div class="section-head">
-          <h2>Configure a C1 0047 Cable</h2>
-          <p class="section-intro">
-            Use the generated part number in a quote request. Custom builds are subject to engineering
-            review for availability, dimensions, connector fit, and performance.
-          </p>
+          <h2>Configure C1 0047 cables</h2>
+          <p class="section-intro">Choose cable materials, length and connectors. Add several configurations and quantities to one quote request.</p>
         </div>
-
-        <form id="c1-configuration-form" class="configuration-form" hidden>
-          <div class="configuration-grid">
-            <label>Geometry
-              <select name="geometry">
-                <option value="0047">0047 &mdash; Round</option>
-                <option value="0047E">0047E &mdash; Elliptical</option>
-              </select>
-            </label>
-            <label>Termination
-              <select name="termination">
-                <option value="SMAM">SMAM</option>
-                <option value="SMPM">SMPM</option>
-                <option value="WSMP">WSMP</option>
-                <option value="MIXED">MIXED</option>
-                <option value="RAW">RAW</option>
-              </select>
-            </label>
-            <label>Length (mm)
-              <input type="number" name="length" min="1" max="9999" step="1" value="300">
-            </label>
-            <label>Inner conductor base material
-              <select name="inner">
-                <option value="">CuNi30 (standard)</option>
-                <option value="CN23">CuNi23</option>
-                <option value="CN10">CuNi10</option>
-                <option value="BE">CuBe</option>
-                <option value="PB">Phosphor bronze</option>
-              </select>
-            </label>
-            <label>Outer conductor base material
-              <select name="outer">
-                <option value="">CuNi30 (standard)</option>
-                <option value="CN23">CuNi23</option>
-                <option value="CN10">CuNi10</option>
-                <option value="BE">CuBe</option>
-                <option value="PB">Phosphor bronze</option>
-              </select>
-            </label>
-          </div>
-
-          <fieldset>
-            <legend>Construction options</legend>
-            <div class="configuration-options">
-              <label><input type="checkbox" name="nm"> Non-Magnetic (NM)</label>
-              <label><input type="checkbox" name="ln"> Low-Noise (LN)</label>
-              <label><input type="checkbox" name="ps"> Improved Phase Stability (PS)</label>
-            </div>
-            <p class="section-note">PS is a development option. Phase-stability targets and test conditions are confirmed for each quoted configuration.</p>
-          </fieldset>
-
-          <fieldset>
-            <legend>Inner conductor plating</legend>
-            <p class="section-note" id="c1-plating-order">Add layers in order from the base wire outward. Set each thickness in micrometers (&micro;m).</p>
-            <ol id="c1-plating-layers" class="configuration-layers" aria-describedby="c1-plating-order"></ol>
-            <button type="button" id="c1-add-layer" class="btn btn-secondary btn-small">Add Plating Layer</button>
-            <template id="c1-layer-template">
-              <li class="configuration-layer">
-                <label>Metal
-                  <select name="metal">
-                    <option value="AG">Silver (Ag)</option>
-                    <option value="AU">Gold (Au)</option>
-                    <option value="PD">Palladium (Pd)</option>
-                  </select>
-                </label>
-                <label>Thickness (&micro;m)
-                  <input type="number" name="thickness" min="0.001" step="0.001" inputmode="decimal" required>
-                </label>
-                <button type="button" class="btn btn-secondary btn-small">Remove Layer</button>
-              </li>
-            </template>
-          </fieldset>
-
-          <div class="configuration-result">
-            <label for="c1-part-number">Part number</label>
-            <output id="c1-part-number">PWG-C1-0047-SMAM-0300</output>
-            <p class="section-note" id="c1-configuration-status" role="status"></p>
-            <button id="c1-quote-request" type="submit" class="btn btn-primary">Email Us About This Configuration</button>
-          </div>
-        </form>
-
-        <p class="section-note">
-          Material codes are <code>CN23</code> (CuNi23), <code>CN10</code> (CuNi10), <code>BE</code>
-          (CuBe), and <code>PB</code> (phosphor bronze). A missing <code>PL</code> suffix indicates no
-          specified plating. For example, <code>PWG-C1-0047E-SMAM-0300-PS-ICN23-OPB-PLPD750AU110</code>
-          specifies an elliptical cable, the phase-stability option, a CuNi23 inner and phosphor-bronze
-          outer conductor, and 0.750 &micro;m of palladium followed by 0.110 &micro;m of gold.
-          Plating codes are <code>AG</code> (silver), <code>AU</code> (gold), and <code>PD</code> (palladium).
-        </p>
+        <a class="btn btn-primary" href="https://pwgquantum.com/portal/?page=quote-configurator">Open the cable configurator</a>
       </div>
     </section>
 
@@ -588,6 +497,5 @@
   </footer>
 
   <script src="script.js"></script>
-  <script src="assets/c1-configurator.js"></script>
 </body>
 </html>
