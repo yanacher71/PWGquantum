@@ -28,6 +28,20 @@ function cable_table(array $rows): void {
     foreach ($rows as $row) echo '<tr><td class="mono">' . ph($row['serial_number']) . '</td><td>' . ph($row['model_number']) . '</td><td>' . ($row['length_mm'] === null ? '—' : ph($row['length_mm']) . ' mm') . '</td><td>' . badge((string)$row['status']) . '</td><td>' . cable_link($row) . '</td></tr>';
     echo '</tbody></table></div>';
 }
+function customer_cables_for_view(PDO $db, string $owner, ?string $order = null): ?array {
+    try { return pwg_portal_cables($db, $owner, $order); }
+    catch (PDOException $e) {
+        error_log('PWG portal assigned cables: ' . $e->getMessage());
+        return null;
+    }
+}
+function customer_cables_table(?array $rows, ?int $limit = null): void {
+    if ($rows === null) {
+        echo '<p class="notice error" role="alert">Cable records are temporarily unavailable. Refresh to try again.</p>';
+        return;
+    }
+    cable_table($limit === null ? $rows : array_slice($rows, 0, $limit));
+}
 function document_table(array $rows): void {
     if (!$rows) { empty_panel('No documents yet', 'Invoices, order acknowledgments, specifications, and other PDFs shared with you will appear here.'); return; }
     echo '<div class="table-wrap"><table><thead><tr><th>Document</th><th>Category</th><th>Order</th><th>Added (UTC)</th><th></th></tr></thead><tbody>';
@@ -60,7 +74,7 @@ $owner = $ctx['customer']['id'] ?? '';
 <?php if ($flash): ?><div class="notice success" role="status"><?=ph($flash)?></div><?php endif; ?>
 <?php if ($error): ?><div class="notice error" role="alert"><?=ph($error)?></div><?php endif; ?>
 <?php if ($page === 'login'): ?>
-<p class="muted">Sign in to view your assigned cables or request access to a cable by serial number.</p><form method="post" class="stack"><?php pf('login'); ?><label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="72"></label><button class="button primary" type="submit">Sign in</button></form><div class="auth-links"><a href="<?=pu('help')?>">Forgot your password?</a><span>New to the portal? <a href="<?=pu('register')?>">Request access</a></span></div><p class="staff-link"><a href="<?=pu('admin-login')?>">PWG staff sign-in</a></p>
+<p class="muted">Sign in to see your assigned cables and send cable requests by serial number.</p><form method="post" class="stack"><?php pf('login'); ?><label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="72"></label><button class="button primary" type="submit">Sign in</button></form><div class="auth-links"><a href="<?=pu('help')?>">Forgot your password?</a><span>New to the portal? <a href="<?=pu('register')?>">Request access</a></span></div><p class="staff-link"><a href="<?=pu('admin-login')?>">PWG staff sign-in</a></p>
 <?php elseif ($page === 'register'): ?>
 <p class="muted">Create an account. PWG reviews and approves access before sharing customer records.</p><form method="post" class="stack"><?php pf('register'); ?><label>Full name<input name="name" autocomplete="name" required maxlength="160"></label><label>Company or institution<input name="company" autocomplete="organization" required maxlength="200"></label><label>Work email<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="72"><span class="field-help">Use at least 12 characters.</span></label><label>Confirm password<input type="password" name="password_confirm" autocomplete="new-password" required minlength="12" maxlength="72"></label><button class="button primary" type="submit">Request access</button></form><p class="staff-link">Already registered? <a href="<?=pu('login')?>">Sign in</a></p>
 <?php elseif ($page === 'admin-login'): ?>
@@ -74,19 +88,19 @@ $owner = $ctx['customer']['id'] ?? '';
 <section class="panel pending-panel"><span class="badge badge-pending">Awaiting approval</span><h2>Thank you, <?=ph($ctx['customer']['name'])?>.</h2><p>Your account is registered. PWG will review your request before enabling access to customer records.</p><p>If you are expecting access to an existing order, email <a href="mailto:info@pwgquantum.com">info@pwgquantum.com</a> with its purchase order number.</p><a class="button secondary" href="<?=pu('pending')?>">Check access status</a></section>
 <?php elseif ($page === 'dashboard'): ?>
 <p class="page-intro">Welcome, <?=ph($ctx['customer']['name'])?>. Here is the hardware and documentation shared with your account.</p>
-<?php $customerCables = pwg_portal_cables($db, $owner); ?>
-<div class="stats"><?php foreach (['orders'=>'Orders','assignments'=>'Cables','documents'=>'Documents','tickets'=>'Support requests'] as $table=>$label): $count=$table==='assignments' ? count($customerCables) : (int)pwg_portal_query($db,'SELECT COUNT(*) FROM pwg_portal_'.$table.' WHERE customer_id=?',[$owner])->fetchColumn(); ?><div class="stat"><span><?=ph($label)?></span><strong><?=$count?></strong></div><?php endforeach; ?></div>
-<section class="panel"><div class="section-heading"><h2>Your cables</h2><a href="<?=pu('cables')?>#request-cable">Add a cable</a></div><?php cable_table(array_slice($customerCables, 0, 5)); ?><?php if(count($customerCables)>5): ?><p><a href="<?=pu('cables')?>">View all cables</a></p><?php endif; ?></section>
+<?php $customerCables = customer_cables_for_view($db, $owner); ?>
+<div class="stats"><?php foreach (['orders'=>'Orders','assignments'=>'Cables','documents'=>'Documents','tickets'=>'Support requests'] as $table=>$label): $count=$table==='assignments' ? ($customerCables === null ? '—' : count($customerCables)) : (int)pwg_portal_query($db,'SELECT COUNT(*) FROM pwg_portal_'.$table.' WHERE customer_id=?',[$owner])->fetchColumn(); ?><div class="stat"><span><?=ph($label)?></span><strong><?=$count?></strong></div><?php endforeach; ?></div>
+<section class="panel"><div class="section-heading"><h2>Your cables</h2><a href="<?=pu('cables')?>#request-cable">Add a cable</a></div><?php customer_cables_table($customerCables, 5); ?><?php if(count($customerCables ?? [])>5): ?><p><a href="<?=pu('cables')?>">View all cables</a></p><?php endif; ?></section>
 <section class="panel"><div class="section-heading"><h2>Recent orders</h2><a href="<?=pu('orders')?>">All orders</a></div><?php $rows=pwg_portal_query($db,'SELECT * FROM pwg_portal_orders WHERE customer_id=? ORDER BY created_at DESC LIMIT 5',[$owner])->fetchAll(); if (!$rows): empty_panel('Your orders will appear here','PWG will connect your orders to this account.'); else: ?><div class="order-list"><?php foreach($rows as $row): ?><a class="order-row" href="<?=pu('order',['id'=>$row['id']])?>"><div><strong><?=ph($row['order_number'])?></strong><span>Customer PO: <?=ph($row['customer_po']?:'—')?></span></div><?=badge($row['status'])?></a><?php endforeach; ?></div><?php endif; ?></section>
 <div class="quick-grid"><a class="quick-card" href="<?=pu('cables')?>"><h2>Cable records & measurements</h2><p>Find your serial numbers, specifications, reports, and available measurement data.</p></a><a class="quick-card" href="<?=pu('support')?>"><h2>Talk to PWG</h2><p>Ask a technical question or follow up on an order.</p></a></div>
 <?php elseif ($page === 'orders'): $rows=pwg_portal_query($db,'SELECT * FROM pwg_portal_orders WHERE customer_id=? ORDER BY created_at DESC',[$owner])->fetchAll(); ?>
 <section class="panel"><?php if (!$rows): empty_panel('No orders assigned yet','PWG will connect your orders to this account.'); else: ?><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer PO</th><th>Status</th><th>Total</th><th>Estimated shipment</th></tr></thead><tbody><?php foreach($rows as $row): ?><tr><td><a href="<?=pu('order',['id'=>$row['id']])?>"><?=ph($row['order_number'])?></a></td><td><?=ph($row['customer_po']?:'—')?></td><td><?=badge($row['status'])?></td><td><?=$row['total']===null?'—':ph($row['currency'].' '.number_format((float)$row['total'],2))?></td><td><?=ph($row['estimated_ship_date']?:'Not scheduled')?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 <?php elseif ($page === 'order'): $row=$selectedRecord; if(!$row): empty_panel('Order not found','This order is not available to your account.'); else: ?>
 <section class="panel"><div class="section-heading"><h2><?=ph($row['order_number'])?></h2><?=badge($row['status'])?></div><dl class="detail-grid"><div><dt>Customer PO</dt><dd><?=ph($row['customer_po']?:'—')?></dd></div><div><dt>Total</dt><dd><?=$row['total']===null?'—':ph($row['currency'].' '.number_format((float)$row['total'],2))?></dd></div><div><dt>Estimated shipment</dt><dd><?=ph($row['estimated_ship_date']?:'Not scheduled')?></dd></div></dl><?php if($row['tracking_url']): ?><a class="button secondary" href="<?=ph($row['tracking_url'])?>" target="_blank" rel="noopener noreferrer">Track shipment</a><?php endif; ?><?php if($row['notes']): ?><p class="preserve-lines"><?=ph($row['notes'])?></p><?php endif; ?></section>
-<section class="panel"><h2>Cables in this order</h2><?php cable_table(pwg_portal_cables($db,$owner,$row['id'])); ?></section><section class="panel"><h2>Order documents</h2><?php document_table(pwg_portal_query($db,'SELECT d.*,o.order_number FROM pwg_portal_documents d LEFT JOIN pwg_portal_orders o ON o.id=d.order_id WHERE d.order_id=? AND d.customer_id=? ORDER BY d.created_at DESC',[$row['id'],$owner])->fetchAll()); ?></section>
+<section class="panel"><h2>Cables in this order</h2><?php customer_cables_table(customer_cables_for_view($db,$owner,$row['id'])); ?></section><section class="panel"><h2>Order documents</h2><?php document_table(pwg_portal_query($db,'SELECT d.*,o.order_number FROM pwg_portal_documents d LEFT JOIN pwg_portal_orders o ON o.id=d.order_id WHERE d.order_id=? AND d.customer_id=? ORDER BY d.created_at DESC',[$row['id'],$owner])->fetchAll()); ?></section>
 <?php endif; elseif ($page === 'cables'): ?>
 <p class="page-intro">Cable records include specifications, available reports, and measurements. The QR labels on your hardware open the corresponding cable record.</p>
-<section class="panel"><h2>Assigned cables</h2><label class="search-label">Find a serial number<input type="search" placeholder="Search your cables" data-table-search></label><?php cable_table(pwg_portal_cables($db,$owner)); ?></section>
+<section class="panel"><h2>Assigned cables</h2><label class="search-label">Find a serial number<input type="search" placeholder="Search your cables" data-table-search></label><?php customer_cables_table(customer_cables_for_view($db,$owner)); ?></section>
 <section class="panel" id="request-cable"><h2>Add a cable</h2><p class="muted">Enter the serial number on your cable label. The cable will appear in your account after PWG confirms your request.</p>
 <form method="post" class="form-grid"><?php pf('cable_request'); ?><label>Cable serial number<input name="serial_number" required maxlength="32" pattern="[A-Za-z0-9_\-]+" autocapitalize="characters" spellcheck="false"></label><div class="full-width"><button class="button primary" type="submit">Request to add cable</button></div></form>
 <?php $requests = pwg_portal_query($db, 'SELECT serial_number,status FROM pwg_portal_cable_requests WHERE customer_id=? ORDER BY created_at DESC,id DESC LIMIT 50', [$owner])->fetchAll(); if ($requests): ?>
@@ -116,7 +130,7 @@ if (!preg_match('/\A[A-Za-z0-9_-]{1,32}\z/D', $prefillSerial)) $prefillSerial = 
 ?>
 <section class="panel"><h2>Cable requests to review</h2><p class="muted">Confirm the serial and the customer's right to access this cable before approving. Approval shares its record, reports and measurements with the named account.</p>
 <?php $requests = pwg_portal_query($db, "SELECT r.id,r.serial_number,c.name,c.company,c.email,c.status AS account_status,
-    EXISTS (SELECT 1 FROM pwg_cables p WHERE p.serial_number=r.serial_number) AS cable_exists
+    EXISTS (SELECT 1 FROM pwg_cables c WHERE " . pwg_portal_cable_serial_match($db, 'r.serial_number') . ") AS cable_exists
     FROM pwg_portal_cable_requests r JOIN pwg_portal_customers c ON c.id=r.customer_id
     WHERE r.status='pending' ORDER BY r.created_at,r.id")->fetchAll();
 if (!$requests): ?><p class="muted">No pending cable requests.</p><?php else: ?>

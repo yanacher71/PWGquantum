@@ -126,6 +126,11 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         anonymous = Client(origin)
         status, body, headers, _ = anonymous.get()
         check(status == 200 and b'Welcome back' in body, 'Portal starts with the existing configuration and creates only its own tables')
+        if mysql:
+            portal_collation = database("SHOW FULL COLUMNS FROM pwg_portal_assignments LIKE 'serial_number'")[0]['Collation']
+            legacy_collation = 'utf8mb4_unicode_ci' if portal_collation != 'utf8mb4_unicode_ci' else 'utf8mb4_general_ci'
+            database('ALTER TABLE pwg_cables MODIFY serial_number VARCHAR(32) CHARACTER SET utf8mb4 COLLATE ' + legacy_collation + ' NOT NULL')
+            check(database("SHOW FULL COLUMNS FROM pwg_cables LIKE 'serial_number'")[0]['Collation'] != portal_collation, 'Legacy catalog and portal assignments use different MariaDB collations')
         database('DROP TABLE pwg_portal_cable_requests')
         database('DELETE FROM pwg_portal_schema WHERE version=2')
         check(anonymous.get()[0] == 200 and database('SELECT MAX(version) AS version FROM pwg_portal_schema')[0]['version'] == 2
@@ -248,6 +253,13 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
             if status == 429:
                 break
         check(status == 429, 'Repeated sign-in attempts are rate limited')
+        # A cable-specific database failure must not cut off the rest of either page.
+        database('ALTER TABLE pwg_cables RENAME TO pwg_cables_unavailable')
+        status, body, _, _ = client_a.get('dashboard')
+        check(status == 200 and b'Cable records are temporarily unavailable' in body and b'Recent orders' in body and b'ORDER-A' in body, 'Dashboard still renders the rest of the page if cable records fail')
+        status, body, _, _ = client_a.get('cables')
+        check(status == 200 and b'Cable records are temporarily unavailable' in body and b'Request to add cable' in body, 'Cable requests remain available when the assigned list fails')
+        database('ALTER TABLE pwg_cables_unavailable RENAME TO pwg_cables')
         server_log.flush()
         errors = (temp / 'server.log').read_text(errors='replace')
         check('Fatal error' not in errors and 'Uncaught' not in errors, 'HTTP scenarios finish without uncaught PHP errors')
