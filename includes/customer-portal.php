@@ -314,6 +314,36 @@ function pwg_portal_action(array $ctx): void {
         else { $id = pwg_portal_id(); pwg_portal_query($db, 'INSERT INTO pwg_portal_orders (order_number,customer_po,status,currency,total,estimated_ship_date,tracking_url,notes,updated_at,id,customer_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [...$values, $id, $customer['id'], pwg_portal_now()]); }
         pwg_portal_audit($db, $ctx, 'order.saved', $id); pwg_portal_flash('Order saved.'); pwg_portal_redirect('admin-orders');
     }
+    if ($action === 'cable_measurement_pdf') {
+        $user = pwg_portal_require_customer($ctx);
+        $scope = pwg_portal_input('scope', 16);
+        $authorized = array_column(pwg_portal_cables($db, $user['id']), null, 'serial_number');
+        if ($scope === 'all') {
+            $selected = $authorized;
+        } elseif ($scope === 'selected') {
+            $serials = $_POST['serials'] ?? [];
+            if (!is_array($serials) || !array_is_list($serials)) throw new InvalidArgumentException('Choose cables from your account.');
+            $selected = [];
+            foreach ($serials as $serial) {
+                if (!is_string($serial) || !isset($authorized[$serial])) {
+                    http_response_code(403); throw new InvalidArgumentException('Choose cables from your account.');
+                }
+                $selected[$serial] = $authorized[$serial];
+            }
+        } else {
+            throw new InvalidArgumentException('Choose selected cables or all cables.');
+        }
+        if (!$selected) throw new InvalidArgumentException('Select at least one cable to download.');
+        pwg_portal_rate($db, 'cable_pdf:' . $user['id'], 10);
+        require_once __DIR__ . '/measurements.php';
+        require_once __DIR__ . '/measurement-pdf.php';
+        $root = $ctx['test'] ? ($ctx['config']['portal_test_measurements'] ?? null) : null;
+        $report = new PwgMeasurementPdf();
+        foreach ($selected as $cable) {
+            pwg_pdf_add_cable($report, $cable, pwg_measurement_read($cable['serial_number'], $root));
+        }
+        $report->download();
+    }
     if ($action === 'cable_request') {
         $customer = pwg_portal_require_customer($ctx);
         $serial = pwg_portal_serial(pwg_portal_input('serial_number', 32));

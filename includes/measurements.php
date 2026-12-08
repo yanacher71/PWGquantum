@@ -53,9 +53,9 @@ function pwg_s1p_parse(string $text): array {
 
 function pwg_measurement_root(): string { return dirname(__DIR__, 2).'/pwg-measurements'; }
 
-function pwg_measurement_read(string $serial): ?array {
+function pwg_measurement_read(string $serial, ?string $root = null): ?array {
     if (!preg_match('/\A[A-Z0-9_-]{1,32}\z/D', $serial)) return null;
-    $path = pwg_measurement_root().'/'.$serial.'.json';
+    $path = ($root ?? pwg_measurement_root()).'/'.$serial.'.json';
     if (!is_file($path)) return null;
     $record = json_decode((string)file_get_contents($path), true);
     return is_array($record) ? $record : null;

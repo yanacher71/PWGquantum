@@ -22,6 +22,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 PHP = os.environ.get('PWG_TEST_PHP', 'php')
@@ -55,7 +56,7 @@ class Client:
             headers['Content-Type'] = 'multipart/form-data; boundary=' + boundary
             data = bytes(body)
         elif data is not None:
-            data = urllib.parse.urlencode(data).encode()
+            data = urllib.parse.urlencode(data, doseq=True).encode()
         request = urllib.request.Request(self.origin + path, data=data, headers=headers)
         try:
             response = self.opener.open(request, timeout=10)
@@ -88,6 +89,17 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         'portal_storage': str(temp / 'private-files'),
         'rfq_test_outbox': str(temp / 'rfq-mail.jsonl'),
     }
+    measurement_dir = temp / 'measurements'
+    measurement_dir.mkdir()
+    config_data['portal_test_measurements'] = str(measurement_dir)
+    (measurement_dir / 'TEST-A.json').write_text(json.dumps({
+        'measured_at':'2026-12-01 09:30','metadata':{'conditions':'Room temperature, installed test fixture','source_folder':'PRIVATE-DRIVE-FOLDER'},
+        'raw':{'s11.s1p':'DO-NOT-EXPORT-RAW'},'calibration':{'raw':'DO-NOT-EXPORT-CALIBRATION'},
+        'plots':{'tdr':[[i*0.1, 50+1.6*((i%15)-7)/7] for i in range(50)],
+                 's11':[[i*0.25, -24-(i%9)*2.1] for i in range(48)],
+                 's22':[[i*0.25, None if i==25 else -27-(i%6)*2] for i in range(48)]},
+    }))
+    (measurement_dir / 'TEST-B.json').write_text(json.dumps({'plots':{'s11':[[1,-21],[2,-32]]},'metadata':{'conditions':'PRIVATE-OTHER-CUSTOMER'}}))
     config_path = temp / 'config.php'
     config_script = r'''$v=json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR);
     $v['config']['admin_password_hash']=password_hash($v['admin'], PASSWORD_DEFAULT);
@@ -199,6 +211,37 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         check(b'TEST-A' in dashboard and b'TEST-B' not in dashboard and b'#request-cable' in dashboard, 'Dashboard shows assigned serials and a request link without exposing other customers’ cables')
         status, body, _, _ = admin.post('admin_assign', page='admin-cables', customer_id=alice, serial_number='TEST-C', order_id='')
         check(status == 200 and b'Cable assigned' in body and b'TEST-C' in client_a.get('dashboard')[1] and b'TEST-C' in client_a.get('cables')[1] and b'TEST-C' not in client_b.get('cables')[1], 'Staff assignment appears on both customer pages even without an order')
+        admin.post('admin_unassign', page='admin-cables', customer_id=alice, serial_number='TEST-C')
+        # Reattach TEST-C, for which no measurements exist, to test selected vs all.
+        admin.post('admin_assign', page='admin-cables', customer_id=alice, serial_number='TEST-C', order_id='')
+        def pdf_parts(pdf):
+            pieces = []
+            for match in re.finditer(rb'<< /Length (\d+) /Filter /FlateDecode [^\n]*>>\nstream\n', pdf):
+                pieces.append(zlib.decompress(pdf[match.end():match.end()+int(match[1])]))
+            return b'\n'.join(pieces)
+        status, pdf, headers, _ = client_a.post('cable_measurement_pdf', page='cables',scope='selected',**{'serials[]':'TEST-A'})
+        check(status==200 and headers['Content-Type']=='application/pdf' and headers['Content-Disposition'].startswith('attachment;')
+              and 'no-store' in headers['Cache-Control'] and pdf.startswith(b'%PDF-1.7') and pdf.endswith(b'%%EOF\n'),
+              'Selected cables produce one private PDF attachment')
+        parts = pdf_parts(pdf)
+        check(b'TEST-A' in parts and b'TDR impedance' in parts and b'S11 reflection' in parts and b'S22 reflection' in parts
+              and b'tdr,0,ns,' in parts.lower() and b'/EmbeddedFiles' in pdf and b'Room temperature' in parts
+              and b'TEST-C' not in parts and b'TEST-B' not in parts and b'PRIVATE-' not in parts and b'DO-NOT-EXPORT' not in parts,
+              'The PDF includes charts and full published numeric traces but excludes internal data and other cables')
+        status, pdf, headers, _ = client_a.post('cable_measurement_pdf', page='cables',scope='all')
+        parts=pdf_parts(pdf)
+        check(status==200 and b'TEST-A' in parts and b'TEST-C' in parts and b'No published test measurements' in parts
+              and b'TEST-B' not in parts and b'PRIVATE-OTHER-CUSTOMER' not in parts,
+              'Download All limits scope to the account and labels cables without tests')
+        if os.environ.get('PWG_TEST_EXPORT_SAMPLE'):
+            Path(os.environ['PWG_TEST_EXPORT_SAMPLE']).write_bytes(pdf)
+        check(client_a.post('cable_measurement_pdf', page='cables',scope='selected',**{'serials[]':['TEST-A','TEST-B']})[0]==403,
+              'A mixed selected set containing an unassigned cable is rejected')
+        check(client_a.request('/portal/?page=cables', {'action':'cable_measurement_pdf','scope':'all','csrf':'invalid'})[0]==403,
+              'PDF export enforces CSRF protection')
+        check(b'Select at least one cable' in client_a.post('cable_measurement_pdf', page='cables',scope='selected')[1],
+              'An empty selection is handled without creating a PDF')
+        check('login' in anonymous.get('cables')[3], 'Cable downloads require a signed-in customer')
         admin.post('admin_unassign', page='admin-cables', customer_id=alice, serial_number='TEST-C')
         check(b'TEST-C' not in client_a.get('dashboard')[1], 'Unassigning a cable also removes it from the dashboard')
         prefill = admin.get('admin-cables', serial='TEST-C')[1]
