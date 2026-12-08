@@ -162,6 +162,15 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
             check(response[0] == 200 and b'Customer access updated' in response[1], 'Staff can approve customer access')
         check('dashboard' in client_a.post('login', email='alice@example.test', password=customer_password)[3], 'Approved customers reach their dashboard')
         check('dashboard' in client_b.post('login', email='bob@example.test', password=customer_password)[3], 'A separate customer signs in independently')
+        cards = re.findall(rb'<a class="stat" href="([^"]+)"><span>([^<]+)</span><strong>0</strong>', client_a.get('dashboard')[1])
+        expected = {'Orders': ('orders', b'No orders assigned yet'), 'Cables': ('cables', b'Assigned cables'),
+                    'Documents': ('documents', b'No documents yet'), 'Support requests': ('support', b'New support request')}
+        check({label.decode() for _, label in cards} == set(expected), 'All four dashboard totals are links, even at zero')
+        for url, label in cards:
+            page, heading = expected[label.decode()]
+            path = html.unescape(url.decode())
+            status, content, _, _ = client_a.request(path)
+            check(path == '/portal/?page=' + page and status == 200 and heading in content, f'{label.decode()} card opens its customer section')
         for customer, number, po in [(alice, 'ORDER-A', 'PO-A'), (bob, 'ORDER-B', 'PO-B')]:
             status, body, _, _ = admin.post('admin_order', page='admin-orders', customer_id=customer, order_number=number, customer_po=po, status='in_production', currency='EUR', total='2400.00', estimated_ship_date='2027-01-15', tracking_url='', notes='Customer-facing note')
             check(status == 200 and b'Order saved' in body, f'Staff can create {number}')
