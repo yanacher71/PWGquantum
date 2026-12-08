@@ -25,3 +25,5 @@
 @media(max-width:650px){.rfq-layer{grid-template-columns:1fr 1fr}.rfq-layer button{justify-self:start}}
 
 #rfq-cancel-edit[hidden]{display:none}
+
+.cable-register-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}

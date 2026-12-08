@@ -187,6 +187,11 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         body = client_a.get('orders')[1]
         check(b'ORDER-A' in body and b'ORDER-B' not in body, 'Customers see only their own order list')
         check(client_a.get('order', id=orders['ORDER-B'])[0] == 404, 'Direct access to another customer order is denied')
+        actions = client_a.get('cables')[1]
+        quotes = re.search(rb'<a class="button secondary" href="([^"]+)">Request a Quote for Another Cable</a>', actions)
+        check(b'Register a Cable' in actions and b'Already have a PWG cable?' in actions and quotes is not None, 'The Cables page distinguishes registration from requesting a quote')
+        status, body, _, _ = client_a.request(html.unescape(quotes[1].decode()))
+        check(status == 200 and b'Configure a C1 cable' in body and b'value="alice@example.test" readonly' in body, 'The Cables quote link opens the configurator with the signed-in customer')
         body = client_a.get('cables')[1]
         check(b'TEST-A' in body and b'TEST-B' not in body and ('/c/' + 'a' * 32).encode() in body, 'Customers see only their assigned cables with existing QR-token links')
         dashboard = client_a.get('dashboard')[1]
@@ -334,7 +339,7 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         status, body, _, _ = client_a.get('dashboard')
         check(status == 200 and b'Cable records are temporarily unavailable' in body and b'Recent orders' in body and b'ORDER-A' in body, 'Dashboard still renders the rest of the page if cable records fail')
         status, body, _, _ = client_a.get('cables')
-        check(status == 200 and b'Cable records are temporarily unavailable' in body and b'Request to add cable' in body, 'Cable requests remain available when the assigned list fails')
+        check(status == 200 and b'Cable records are temporarily unavailable' in body and b'Register a Cable' in body, 'Cable requests remain available when the assigned list fails')
         database('ALTER TABLE pwg_cables_unavailable RENAME TO pwg_cables')
         server_log.flush()
         errors = (temp / 'server.log').read_text(errors='replace')
