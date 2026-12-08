@@ -550,7 +550,7 @@ p { color: var(--color-ink-secondary); max-width: 62ch; }
 }
 
 .portal-buttons { display:flex; flex-wrap:wrap; gap:10px; }
-.portal-buttons .btn { padding:10px 16px; }
+.portal-buttons .btn { padding:10px 12px; }
 .portal-note { overflow-wrap:anywhere; }
 
 @media (max-width: 800px) {
