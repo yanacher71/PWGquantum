@@ -145,7 +145,7 @@ $hasMore = count($quoteRequests)>$perPage;
 <?php endif; elseif ($page === 'cables'): $cablesForPage = customer_cables_for_view($db,$owner); ?>
 <p class="page-intro">Cable records include specifications, available reports, and measurements. The QR labels on your hardware open the corresponding cable record.</p>
 <section class="panel"><h2>Assigned cables</h2><label class="search-label">Find a serial number<input type="search" placeholder="Search your cables" data-table-search></label><?php customer_cables_table($cablesForPage); ?></section>
-<section class="panel" id="request-cable"><h2>Register a Cable</h2><p class="muted">Scan the QR code on your PWG cable or enter its printed serial number. PWG reviews the request before the cable appears in your account.</p>
+<section class="panel" id="request-cable"><h2>Register a Cable</h2><p class="muted">Already have a PWG cable? Scan its QR code or enter the printed serial number. PWG reviews the request before the cable appears in your account.</p>
 <form method="post" class="form-grid" id="cable-request-form">
 <?php pf('cable_request'); ?>
 <input type="hidden" name="cable_qr" value="">
