@@ -8,6 +8,15 @@ function pf(string $action): void {
 }
 function badge(string $status): string { return '<span class="badge badge-' . ph($status) . '">' . ph(ucfirst(str_replace('_', ' ', $status))) . '</span>'; }
 function empty_panel(string $title, string $text): void { echo '<div class="empty"><h2>' . ph($title) . '</h2><p>' . ph($text) . '</p></div>'; }
+function quote_validity(?string $until): string {
+    if (!$until) return badge('awaiting_quote');
+    $today = (new DateTimeImmutable('today', new DateTimeZone('America/Los_Angeles')))->format('Y-m-d');
+    return badge($until < $today ? 'expired' : 'valid');
+}
+function quote_date(?string $until): string {
+    if (!$until) return '—';
+    return '<time datetime="' . ph($until) . '">' . ph((new DateTimeImmutable($until))->format('M j, Y')) . '</time>';
+}
 function customer_select(array $customers, string $selected = ''): void {
     echo '<label>Customer<select name="customer_id" required data-customer-select><option value="">Select a customer</option>';
     foreach ($customers as $customer) echo '<option value="' . ph($customer['id']) . '"' . ($selected === $customer['id'] ? ' selected' : '') . '>' . ph($customer['name'] . ' · ' . $customer['company'] . ' · ' . $customer['email']) . '</option>';
@@ -49,7 +58,7 @@ function document_table(array $rows): void {
     foreach ($rows as $row) echo '<tr><td><strong>' . ph($row['title']) . '</strong><span class="cell-note">PDF · ' . ph(round((int)$row['size_bytes'] / 1024)) . ' KB</span></td><td>' . ph($row['category']) . '</td><td>' . ph($row['order_number'] ?? '—') . '</td><td>' . ph(substr($row['created_at'], 0, 10)) . '</td><td><a class="text-link" href="' . pu('download', ['id' => $row['id']]) . '">Download PDF</a></td></tr>';
     echo '</tbody></table></div>';
 }
-$titles = ['login' => 'Welcome back', 'register' => 'Request customer access', 'admin-login' => 'Staff sign-in', 'help' => 'Account help', 'reset' => 'Set a new password', 'pending' => 'Your access request', 'dashboard' => 'Your workspace', 'orders' => 'Orders', 'quote-request' => 'Request a quote', 'quote-configurator' => 'Configure cables for a quote', 'quote-verify' => 'Verify your email', 'admin-rfq' => 'Quote requests', 'order' => 'Order details', 'cables' => 'Your cables', 'documents' => 'Documents', 'support' => 'Support', 'ticket' => 'Support request', 'account' => 'Your account', 'admin' => 'Customer access', 'admin-orders' => 'Manage orders', 'admin-cables' => 'Assign cables', 'admin-documents' => 'Share documents', 'admin-support' => 'Customer support'];
+$titles = ['login' => 'Welcome back', 'register' => 'Request customer access', 'admin-login' => 'Staff sign-in', 'help' => 'Account help', 'reset' => 'Set a new password', 'pending' => 'Your access request', 'dashboard' => 'Your workspace', 'orders' => 'Orders', 'quote-request' => 'Request a quote', 'quote-history' => 'Your quote requests', 'quote-configurator' => 'Configure cables for a quote', 'quote-verify' => 'Verify your email', 'admin-rfq' => 'Quote requests', 'order' => 'Order details', 'cables' => 'Your cables', 'documents' => 'Documents', 'support' => 'Support', 'ticket' => 'Support request', 'account' => 'Your account', 'admin' => 'Customer access', 'admin-orders' => 'Manage orders', 'admin-cables' => 'Assign cables', 'admin-documents' => 'Share documents', 'admin-support' => 'Customer support'];
 $title = $titles[$page] ?? 'Page not found';
 if (!isset($titles[$page])) http_response_code(404);
 $guestQuote = in_array($page, ['quote-configurator','quote-verify'], true) && !($ctx['customer'] || $ctx['admin']);
@@ -76,7 +85,7 @@ $owner = $ctx['customer']['id'] ?? '';
 <?php if ($flash): ?><div class="notice success" role="status"><?=ph($flash)?></div><?php endif; ?>
 <?php if ($error): ?><div class="notice error" role="alert"><?=ph($error)?></div><?php endif; ?>
 <?php if ($page === 'login'): ?>
-<p class="muted">Sign in to view your assigned cables, share cable serial numbers, and build a multi-cable quote request.</p><form method="post" class="stack"><?php pf('login'); ?><label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="72"></label><button class="button primary" type="submit">Sign in</button></form><div class="auth-links"><a href="<?=pu('help')?>">Forgot your password?</a><span>New to the portal? <a href="<?=pu('register')?>">Request access</a></span></div><p class="staff-link"><a href="<?=pu('admin-login')?>">PWG staff sign-in</a></p>
+<p class="muted">Sign in to view your assigned cables, share cable serial numbers, build a multi-cable quote request, and see when quotes expire.</p><form method="post" class="stack"><?php pf('login'); ?><label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="72"></label><button class="button primary" type="submit">Sign in</button></form><div class="auth-links"><a href="<?=pu('help')?>">Forgot your password?</a><span>New to the portal? <a href="<?=pu('register')?>">Request access</a></span></div><p class="staff-link"><a href="<?=pu('admin-login')?>">PWG staff sign-in</a></p>
 <?php elseif ($page === 'register'): ?>
 <p class="muted">Create an account. PWG reviews and approves access before sharing customer records.</p><form method="post" class="stack"><?php pf('register'); ?><label>Full name<input name="name" autocomplete="name" required maxlength="160"></label><label>Company or institution<input name="company" autocomplete="organization" required maxlength="200"></label><label>Work email<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="72"><span class="field-help">Use at least 12 characters.</span></label><label>Confirm password<input type="password" name="password_confirm" autocomplete="new-password" required minlength="12" maxlength="72"></label><button class="button primary" type="submit">Request access</button></form><p class="staff-link">Already registered? <a href="<?=pu('login')?>">Sign in</a></p>
 <?php elseif ($page === 'admin-login'): ?>
@@ -100,16 +109,35 @@ $owner = $ctx['customer']['id'] ?? '';
 <section class="panel"><div class="section-heading"><h2>Your cables</h2><a href="<?=pu('cables')?>#request-cable">Register a Cable</a></div><?php customer_cables_table($customerCables, 5); ?><?php if(count($customerCables ?? [])>5): ?><p><a href="<?=pu('cables')?>">View all cables</a></p><?php endif; ?></section>
 <section class="panel"><div class="section-heading"><h2>Recent orders</h2><a href="<?=pu('orders')?>">All orders</a></div><?php $rows=pwg_portal_query($db,'SELECT * FROM pwg_portal_orders WHERE customer_id=? ORDER BY created_at DESC LIMIT 5',[$owner])->fetchAll(); if (!$rows): empty_panel('Your orders will appear here','PWG will connect your orders to this account.'); else: ?><div class="order-list"><?php foreach($rows as $row): ?><a class="order-row" href="<?=pu('order',['id'=>$row['id']])?>"><div><strong><?=ph($row['order_number'])?></strong><span>Customer PO: <?=ph($row['customer_po']?:'—')?></span></div><?=badge($row['status'])?></a><?php endforeach; ?></div><?php endif; ?></section>
 <div class="quick-grid"><a class="quick-card" href="<?=pu('cables')?>"><h2>Cable records & measurements</h2><p>Find your serial numbers, specifications, reports, and available measurement data.</p></a><a class="quick-card" href="<?=pu('support')?>"><h2>Talk to PWG</h2><p>Ask a technical question or follow up on an order.</p></a></div>
-<?php elseif ($page === 'orders'): $rows=pwg_portal_query($db,'SELECT * FROM pwg_portal_orders WHERE customer_id=? ORDER BY created_at DESC',[$owner])->fetchAll(); ?>
+<?php elseif (in_array($page,['orders','quote-history'],true)): if ($page === 'orders'): $rows=pwg_portal_query($db,'SELECT * FROM pwg_portal_orders WHERE customer_id=? ORDER BY created_at DESC',[$owner])->fetchAll(); ?>
 <section class="panel"><div class="section-heading"><h2>Need pricing for a new order?</h2><a class="button primary" href="<?=pu('quote-request')?>">Request a quote</a></div><p class="muted">Send your specifications and quantities to PWG right here in the portal.</p></section>
 <section class="panel"><?php if (!$rows): empty_panel('No orders assigned yet','PWG will connect your orders to this account.'); else: ?><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer PO</th><th>Status</th><th>Total</th><th>Estimated shipment</th></tr></thead><tbody><?php foreach($rows as $row): ?><tr><td><a href="<?=pu('order',['id'=>$row['id']])?>"><?=ph($row['order_number'])?></a></td><td><?=ph($row['customer_po']?:'—')?></td><td><?=badge($row['status'])?></td><td><?=$row['total']===null?'—':ph($row['currency'].' '.number_format((float)$row['total'],2))?></td><td><?=ph($row['estimated_ship_date']?:'Not scheduled')?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
-<?php
-$quoteRequests = pwg_portal_query($db, "SELECT id,subject,status,updated_at FROM pwg_portal_tickets
-    WHERE customer_id=? AND subject LIKE ? ORDER BY updated_at DESC,id DESC LIMIT 20", [$owner,'Quote request: %'])->fetchAll();
-if ($quoteRequests): ?>
-<section class="panel"><div class="section-heading"><h2>Your quote requests</h2><a href="<?=pu('support')?>">All conversations</a></div><div class="order-list">
-<?php foreach($quoteRequests as $quoteRequest): ?><a class="order-row" href="<?=pu('ticket',['id'=>$quoteRequest['id']])?>"><strong><?=ph($quoteRequest['subject'])?></strong><?=badge($quoteRequest['status'])?></a><?php endforeach; ?>
-</div></section><?php endif; ?>
+<?php else: ?>
+<p class="page-intro">Track your quote requests and see how long each issued quote is valid. Dates use Pacific Time.</p>
+<?php endif;
+$history = $page === 'quote-history';
+$perPage = $history ? 30 : 5;
+$pageNum = $history ? (filter_var($_GET['qpage'] ?? '1',FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>100000]]) ?: 1) : 1;
+$offset = ($pageNum - 1) * $perPage;
+$quoteRequests = pwg_portal_query($db, "SELECT t.id,t.subject,t.created_at,q.quote_number,q.valid_until
+    FROM pwg_portal_tickets t LEFT JOIN pwg_portal_quote_terms q ON q.ticket_id=t.id
+    WHERE t.customer_id=? AND t.subject LIKE ? ORDER BY t.created_at DESC,t.id DESC LIMIT " . ($perPage+1) . " OFFSET " . $offset,
+    [$owner,'Quote request: %'])->fetchAll();
+$hasMore = count($quoteRequests)>$perPage;
+?>
+<section class="panel"><div class="section-heading"><h2><?=$history?'Quote history':'Your quote requests'?></h2>
+<a href="<?=pu($history?'quote-request':'quote-history')?>"><?=$history?'Request a quote':'View all quote requests'?></a></div>
+<?php if(!$quoteRequests): empty_panel('No quote requests here','Your requests and issued quote dates will appear here.'); else: ?>
+<div class="table-wrap"><table><thead><tr><th scope="col">Request</th><th scope="col">Quote number</th><th scope="col">Status</th><th scope="col">Valid through</th></tr></thead><tbody>
+<?php foreach(array_slice($quoteRequests,0,$perPage) as $quoteRequest): ?>
+<tr><td><a href="<?=pu('ticket',['id'=>$quoteRequest['id']])?>"><?=ph($quoteRequest['subject'])?></a><span class="cell-note">Requested <?=ph(substr($quoteRequest['created_at'],0,10))?></span></td>
+<td><?=ph($quoteRequest['quote_number'] ?: '—')?></td><td><?=quote_validity($quoteRequest['valid_until'])?></td><td><?=quote_date($quoteRequest['valid_until'])?></td></tr>
+<?php endforeach; ?>
+</tbody></table></div><?php endif; ?>
+<?php if($history && ($pageNum>1 || $hasMore)): ?><p>
+<?php if($pageNum>1): ?><a class="button secondary" href="<?=pu('quote-history',['qpage'=>$pageNum-1])?>">Previous page</a><?php endif; ?>
+<?php if($hasMore): ?><a class="button secondary" href="<?=pu('quote-history',['qpage'=>$pageNum+1])?>">Next page</a><?php endif; ?>
+</p><?php endif; ?></section>
 <?php elseif (in_array($page,['quote-request','quote-configurator','quote-verify','admin-rfq'],true)): require __DIR__ . '/customer-rfq-view.php'; ?>
 <?php elseif ($page === 'order'): $row=$selectedRecord; if(!$row): empty_panel('Order not found','This order is not available to your account.'); else: ?>
 <section class="panel"><div class="section-heading"><h2><?=ph($row['order_number'])?></h2><?=badge($row['status'])?></div><dl class="detail-grid"><div><dt>Customer PO</dt><dd><?=ph($row['customer_po']?:'—')?></dd></div><div><dt>Total</dt><dd><?=$row['total']===null?'—':ph($row['currency'].' '.number_format((float)$row['total'],2))?></dd></div><div><dt>Estimated shipment</dt><dd><?=ph($row['estimated_ship_date']?:'Not scheduled')?></dd></div></dl><?php if($row['tracking_url']): ?><a class="button secondary" href="<?=ph($row['tracking_url'])?>" target="_blank" rel="noopener noreferrer">Track shipment</a><?php endif; ?><?php if($row['notes']): ?><p class="preserve-lines"><?=ph($row['notes'])?></p><?php endif; ?></section>
@@ -129,6 +157,16 @@ if ($quoteRequests): ?>
 <?php if(!$ctx['admin']): ?><section class="panel"><h2>New support request</h2><form method="post" class="stack"><?php pf('ticket_create'); ?><label>Subject<input name="subject" required maxlength="200" placeholder="Order number or cable serial, if relevant"></label><label>How can we help?<textarea name="message" required maxlength="10000" rows="5"></textarea></label><button class="button primary" type="submit">Send request</button></form></section><?php endif; ?>
 <section class="panel"><h2><?=$ctx['admin']?'Customer requests':'Your requests'?></h2><?php $tickets=$ctx['admin']?pwg_portal_query($db,'SELECT t.*,c.company,c.email FROM pwg_portal_tickets t JOIN pwg_portal_customers c ON c.id=t.customer_id ORDER BY t.updated_at DESC')->fetchAll():pwg_portal_query($db,'SELECT * FROM pwg_portal_tickets WHERE customer_id=? ORDER BY updated_at DESC',[$owner])->fetchAll(); if(!$tickets): empty_panel('No support requests','Conversations with PWG will appear here.'); else: ?><div class="order-list"><?php foreach($tickets as $ticket): ?><a class="order-row" href="<?=pu('ticket',['id'=>$ticket['id']])?>"><div><strong><?=ph($ticket['subject'])?></strong><span><?=ph($ctx['admin']?$ticket['company'].' · '.$ticket['email']:'Updated '.$ticket['updated_at'].' UTC')?></span></div><?=badge($ticket['status'])?></a><?php endforeach; ?></div><?php endif; ?></section>
 <?php elseif ($page === 'ticket'): $ticket=$selectedRecord; if(!$ticket): empty_panel('Request not found','This support request is not available to your account.'); else: ?>
+<?php if(str_starts_with($ticket['subject'],'Quote request: ')):
+$terms = pwg_portal_one($db, 'SELECT quote_number,valid_until FROM pwg_portal_quote_terms WHERE ticket_id=?', [$ticket['id']]); ?>
+<section class="panel"><div class="section-heading"><h2>Quote validity</h2><?=quote_validity($terms['valid_until'] ?? null)?></div>
+<?php if($terms): ?><p><?php if($terms['quote_number']!==''): ?>Quote <strong><?=ph($terms['quote_number'])?></strong> · <?php endif; ?>Valid through <strong><?=quote_date($terms['valid_until'])?></strong> (Pacific Time)</p>
+<?php else: ?><p class="muted">PWG has not issued a validity date for this request yet.</p><?php endif; ?>
+<?php if($ctx['admin']): ?><form method="post" class="form-grid"><?php pf('admin_quote_terms'); ?><input type="hidden" name="ticket_id" value="<?=ph($ticket['id'])?>">
+<label>Quote number (optional)<input name="quote_number" maxlength="80" value="<?=ph($terms['quote_number'] ?? '')?>"></label>
+<label>Valid through (Pacific Time)<input type="date" name="valid_until" required value="<?=ph($terms['valid_until'] ?? '')?>"></label>
+<div class="full-width"><button type="submit" class="button primary">Save quote validity</button></div></form><?php else: ?><a href="<?=pu('quote-history')?>">All quote requests</a><?php endif; ?>
+</section><?php endif; ?>
 <section class="panel"><div class="section-heading"><h2><?=ph($ticket['subject'])?></h2><?=badge($ticket['status'])?></div><?php foreach(pwg_portal_query($db,'SELECT * FROM pwg_portal_messages WHERE ticket_id=? ORDER BY created_at,id',[$ticket['id']])->fetchAll() as $message): ?><article class="message <?=$message['author']==='admin'?'staff-message':''?>"><div class="message-heading"><strong><?=$message['author']==='admin'?'PWG support':'Customer'?></strong><time><?=ph($message['created_at'])?> UTC</time></div><p class="preserve-lines"><?=ph($message['body'])?></p></article><?php endforeach; ?><form method="post" class="stack"><?php pf('ticket_reply'); ?><input type="hidden" name="ticket_id" value="<?=ph($ticket['id'])?>"><label>Your reply<textarea name="message" rows="4" maxlength="10000" required></textarea></label><?php if($ctx['admin']): ?><label>Request status<select name="status"><?php foreach(['open','waiting_for_customer','resolved'] as $status): ?><option value="<?=ph($status)?>" <?=$ticket['status']===$status?'selected':''?>><?=ph(ucfirst(str_replace('_',' ',$status)))?></option><?php endforeach; ?></select></label><?php endif; ?><button class="button primary" type="submit">Send reply</button></form></section><?php endif; ?>
 <?php elseif ($page === 'account'): ?>
 <section class="panel"><h2>Account details</h2><dl class="detail-grid"><div><dt>Name</dt><dd><?=ph($ctx['customer']['name'])?></dd></div><div><dt>Email</dt><dd><?=ph($ctx['customer']['email'])?></dd></div><div><dt>Company</dt><dd><?=ph($ctx['customer']['company'])?></dd></div></dl><p class="muted">Contact PWG to update your account details.</p></section><section class="panel"><h2>Change password</h2><form method="post" class="stack compact-form"><?php pf('change_password'); ?><label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label><label>New password<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="72"></label><label>Confirm new password<input type="password" name="password_confirm" autocomplete="new-password" required minlength="12" maxlength="72"></label><button class="button primary" type="submit">Update password</button></form></section>
