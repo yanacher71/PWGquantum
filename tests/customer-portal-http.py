@@ -134,8 +134,9 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
             check(database("SHOW FULL COLUMNS FROM pwg_cables LIKE 'serial_number'")[0]['Collation'] != portal_collation, 'Legacy catalog and portal assignments use different MariaDB collations')
         database('DROP TABLE pwg_portal_cable_requests')
         database('DROP TABLE pwg_portal_rfq')
+        database('DROP TABLE pwg_portal_quote_terms')
         database('DELETE FROM pwg_portal_schema WHERE version>=2')
-        check(anonymous.get()[0] == 200 and database('SELECT MAX(version) AS version FROM pwg_portal_schema')[0]['version'] == 3
+        check(anonymous.get()[0] == 200 and database('SELECT MAX(version) AS version FROM pwg_portal_schema')[0]['version'] == 4
               and database('SELECT * FROM pwg_portal_cable_requests') == [], 'Existing v1 databases add the request table without changing cable records')
         check('no-store' in headers['Cache-Control'] and headers['Referrer-Policy'] == 'no-referrer', 'Private pages disable caching and referrers')
         check('HttpOnly' in headers.get('Set-Cookie', '') and 'SameSite=Lax' in headers.get('Set-Cookie', ''), 'Session cookies are HttpOnly and SameSite')
@@ -265,6 +266,24 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         csrf = re.search(rb'name="csrf" value="([a-f0-9]+)"', admin.get('admin-support')[1])[1].decode()
         admin.request('/portal/?page=ticket&id=' + quote['id'], {'csrf': csrf, 'action': 'ticket_reply', 'ticket_id': quote['id'], 'message': 'PWG quote follow-up', 'status': 'waiting_for_customer'})
         check(b'PWG quote follow-up' in client_a.get('ticket', id=quote['id'])[1], 'Staff can reply to the quote from the existing portal conversation')
+        history = client_a.get('quote-history')[1]
+        check(b'C1 series quote' in history and b'Awaiting quote' in history and b'Valid through' in history and
+              b'View all quote requests' in client_a.get('orders')[1], 'Quote requests are filed in a dedicated customer history without inventing a validity date')
+        quote_path = '/portal/?page=ticket&id=' + quote['id']
+        customer_csrf = re.search(rb'name="csrf" value="([a-f0-9]+)"', client_a.request(quote_path)[1])[1].decode()
+        params = {'action':'admin_quote_terms','ticket_id':quote['id'],'quote_number':'PWG-TEST-01','valid_until':'2099-12-25'}
+        check(client_a.request(quote_path, {'csrf':customer_csrf, **params})[0] == 403, 'Customers cannot set their own quote validity')
+        admin_csrf = re.search(rb'name="csrf" value="([a-f0-9]+)"', admin.request(quote_path)[1])[1].decode()
+        invalid_terms = admin.request(quote_path, {'csrf':admin_csrf, **params, 'valid_until':'2099-02-30'})
+        check(b'Enter a valid quote expiration date' in invalid_terms[1] and not database('SELECT ticket_id FROM pwg_portal_quote_terms'), 'Invalid quote dates are not published')
+        saved = admin.request(quote_path, {'csrf':admin_csrf, **params})
+        check(b'Quote validity saved' in saved[1] and b'Dec 25, 2099' in client_a.get('orders')[1]
+              and b'PWG-TEST-01' in client_a.get('quote-history')[1] and b'Dec 25, 2099' in client_a.request(quote_path)[1],
+              'Admin can publish one validity date that appears in Orders, history and details')
+        check(b'PWG-TEST-01' not in client_b.get('quote-history')[1] and client_b.request(quote_path)[0]==404, 'Other customer accounts cannot see the quote validity')
+        admin.request(quote_path, {'csrf':admin_csrf, **params, 'valid_until':'2001-12-25'})
+        check(b'Expired' in client_a.get('quote-history')[1] and b'Dec 25, 2001' in client_a.get('quote-history')[1]
+              and len(database('SELECT ticket_id FROM pwg_portal_quote_terms'))==1, 'A past validity date shows Expired while preserving the original request')
         rfq_payload = [
             {'geometry':'0047', 'length':'250', 'end_a':'SMAM', 'end_b':'NONE', 'inner':'CN10', 'outer':'STD',
              'features':['NM'], 'plating':[{'metal':'PD','thickness':'0.750'},{'metal':'AU','thickness':'0.110'}], 'quantity':'24'},

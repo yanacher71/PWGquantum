@@ -66,7 +66,13 @@ Customers use **Orders → Request a quote** to configure and send several
 cables in one request. The public catalog anchor opens the same configurator
 without requiring a portal account. For an approved customer, contact name, organization and email
 come only from that account. The request also appears in Orders and in their
-Support conversation. Guests must verify via a single-use
+Support conversation. **Orders → Your quote requests → View all quote requests**
+keeps an account-scoped history. For an issued quote, staff open the associated
+conversation in **Support**, enter an optional quote number and a **Valid through**
+date, then select **Save quote validity**. Until then the customer sees
+**Awaiting quote**; after the last valid day (Pacific Time) it shows **Expired**
+without deleting the request. No expiration is assigned automatically.
+Guests must verify via a single-use
 link before PWG receives their list. Sending a quote request never places an
 order and does not create a guest account.
 

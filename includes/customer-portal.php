@@ -25,7 +25,7 @@ function pwg_portal_schema(PDO $db): void {
     $version = 0;
     try {
         $version = (int)$db->query('SELECT MAX(version) FROM pwg_portal_schema')->fetchColumn();
-        if ($version >= 3) return;
+        if ($version >= 4) return;
     } catch (PDOException $e) {
         if (!in_array((string)$e->getCode(), ['42S02', 'HY000'], true)) throw $e;
     }
@@ -89,6 +89,13 @@ function pwg_portal_schema(PDO $db): void {
         FOREIGN KEY (customer_id) REFERENCES pwg_portal_customers(id)
     )" . $suffix);
     $db->exec($insert . ' INTO pwg_portal_schema (version) VALUES (3)');
+    $db->exec("CREATE TABLE IF NOT EXISTS pwg_portal_quote_terms (
+        ticket_id CHAR(32) PRIMARY KEY, quote_number VARCHAR(80) NOT NULL,
+        valid_until VARCHAR(10) NOT NULL, updated_at VARCHAR(19) NOT NULL,
+        FOREIGN KEY (ticket_id) REFERENCES pwg_portal_tickets(id)
+    )" . $suffix);
+    $db->exec($insert . ' INTO pwg_portal_schema (version) VALUES (4)');
+
 
 }
 function pwg_portal_start(): array {
@@ -421,6 +428,30 @@ function pwg_portal_action(array $ctx): void {
         } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
         if ($quote) pwg_portal_flash('Quote request sent to PWG. This is not an order. Check this conversation for replies.');
         pwg_portal_redirect('ticket', ['id' => $id]);
+    }
+    if ($action === 'admin_quote_terms') {
+        $id = pwg_portal_input('ticket_id', 32);
+        $ticket = pwg_portal_owner($db, 'tickets', $id, $ctx);
+        if (!$ticket || !str_starts_with($ticket['subject'], 'Quote request: ')) {
+            http_response_code(404); throw new InvalidArgumentException('Quote request not found.');
+        }
+        $number = pwg_portal_input('quote_number', 80, false);
+        $until = pwg_portal_input('valid_until', 10);
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $until);
+        if (!$date || $date->format('Y-m-d') !== $until) throw new InvalidArgumentException('Enter a valid quote expiration date.');
+        $onDuplicate = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+            ? ' ON DUPLICATE KEY UPDATE quote_number=VALUES(quote_number),valid_until=VALUES(valid_until),updated_at=VALUES(updated_at)'
+            : ' ON CONFLICT(ticket_id) DO UPDATE SET quote_number=excluded.quote_number,valid_until=excluded.valid_until,updated_at=excluded.updated_at';
+        $db->beginTransaction();
+        try {
+            $now = pwg_portal_now();
+            pwg_portal_query($db, 'INSERT INTO pwg_portal_quote_terms (ticket_id,quote_number,valid_until,updated_at) VALUES (?,?,?,?)' . $onDuplicate, [$id,$number,$until,$now]);
+            pwg_portal_query($db, 'UPDATE pwg_portal_tickets SET updated_at=? WHERE id=?', [$now,$id]);
+            pwg_portal_audit($db, $ctx, 'quote.terms_saved', $id);
+            $db->commit();
+        } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+        pwg_portal_flash('Quote validity saved and visible to this customer.');
+        pwg_portal_redirect('ticket', ['id'=>$id]);
     }
     if ($action === 'ticket_reply') {
         if (!$ctx['admin']) pwg_portal_require_customer($ctx);
