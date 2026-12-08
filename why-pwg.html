@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Why PWG | PWG Quantum</title>
   <meta name="description" content="PWG Quantum engineering approach, applications, technology and mission.">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
   <style>
+    .masthead-copy h1 { margin-bottom:16px; }
     .pwg-photo-row { display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, .9fr); gap:48px; align-items:start; margin-bottom:32px; }
     .pwg-installation-photo { margin:0; min-width:0; }
     .pwg-installation-photo img { display:block; width:100%; height:auto; max-height:480px; object-fit:contain; border-radius:8px; }
@@ -23,13 +23,11 @@
   <!-- ===================== HEADER / NAVIGATION ===================== -->
   <header class="site-header" id="site-header">
     <div class="header-inner">
-      <a href="/" class="logo" aria-label="PWG Quantum home">
-        <span class="logo-mark">
-          <img src="logo.gif" alt="PWG Quantum" width="32" height="32">
-        </span>
+      <a href="/" class="logo pwg-lockup" aria-label="PWG Quantum home">
+        <img src="assets/pwg-wave.webp" class="pwg-wave" alt="" width="320" height="142">
         <span class="logo-text">
-          <span class="logo-title">PWG Quantum</span>
-          <span class="logo-sub">Phononic Waveguides</span>
+          <span class="logo-title">PWG <span>Quantum</span></span>
+          <span class="logo-sub">by <strong>P</strong>hononic <strong>W</strong>ave<strong>G</strong>uides</span>
         </span>
       </a>
 
@@ -55,8 +53,8 @@
   <main id="top" style="padding-top:var(--header-height);">
     <section class="section" id="why-pwg">
       <div class="section-inner">
-        <div class="section-head">
-          <h2>Built for the Coupled System</h2>
+        <div class="section-head masthead-copy">
+          <h1 class="hero-title">Built for the Coupled System</h1>
           <p class="section-intro">Conventional cryogenic coax is often optimized for insertion loss or cost alone.</p>
         </div>
         <p>
@@ -174,11 +172,11 @@
   <!-- ===================== FOOTER ===================== -->
   <footer class="site-footer">
     <div class="section-inner footer-inner">
-      <div class="footer-brand">
-        <img src="logo.gif" alt="PWG Quantum" width="28" height="28" class="footer-logo">
-        <span class="footer-text">
-          <span class="logo-title">PWG Quantum</span>
-          <span class="logo-sub">Phononic Waveguides</span>
+      <div class="footer-brand pwg-lockup">
+        <img src="assets/pwg-wave.webp" class="pwg-wave" alt="" width="320" height="142" loading="lazy">
+        <span class="logo-text">
+          <span class="logo-title">PWG <span>Quantum</span></span>
+          <span class="logo-sub">by <strong>P</strong>hononic <strong>W</strong>ave<strong>G</strong>uides</span>
         </span>
       </div>
       <nav class="footer-nav" aria-label="Footer">
