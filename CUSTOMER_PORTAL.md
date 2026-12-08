@@ -18,7 +18,7 @@ session. No new staff password or account is created during deployment.
    reports and measurement data, documents, and support conversations.
    Assigned cables are visible immediately on **Overview** and **Cables &
    measurements**, even if they are not linked to an order.
-   In **Cables & measurements → Add a cable**, customers may submit the serial
+   In **Cables & measurements → Register a Cable**, customers may submit the serial
    printed on their cable. The request does not expose cable data. Staff can
    verify the serial and the requester's access in **Cable assignments → Cable
    requests to review**, then **Approve and assign** or **Decline**. No email
