@@ -102,13 +102,7 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         result = subprocess.run([PHP, '-r', db_script], input=json.dumps({'config': str(config_path), 'sql': sql, 'params': params or []}).encode(), check=True, capture_output=True)
         return json.loads(result.stdout)
 
-    # Deliberately differ from the portal's utf8mb4 default on the legacy cable table.
-    legacy_collation = ''
-    if mysql:
-        default = database("SELECT COLLATION_NAME AS name FROM information_schema.COLLATIONS WHERE CHARACTER_SET_NAME='utf8mb4' AND IS_DEFAULT='Yes'")[0]['name']
-        different = 'utf8mb4_unicode_ci' if default != 'utf8mb4_unicode_ci' else 'utf8mb4_general_ci'
-        legacy_collation = ' DEFAULT CHARSET=utf8mb4 COLLATE=' + different
-    database('CREATE TABLE pwg_cables (id INTEGER PRIMARY KEY' + (' AUTO_INCREMENT' if mysql else ' AUTOINCREMENT') + ',serial_number VARCHAR(32) NOT NULL UNIQUE,model_number VARCHAR(64),length_mm INTEGER,status VARCHAR(24),public_token VARCHAR(32))' + legacy_collation)
+    database('CREATE TABLE pwg_cables (id INTEGER PRIMARY KEY' + (' AUTO_INCREMENT' if mysql else ' AUTOINCREMENT') + ',serial_number VARCHAR(32) NOT NULL UNIQUE,model_number VARCHAR(64),length_mm INTEGER,status VARCHAR(24),public_token VARCHAR(32))')
     database('INSERT INTO pwg_cables (serial_number,model_number,length_mm,status,public_token) VALUES (?,?,?,?,?)', ['TEST-A', 'C1-TEST', 250, 'passed', 'a' * 32])
     database('INSERT INTO pwg_cables (serial_number,model_number,length_mm,status,public_token) VALUES (?,?,?,?,?)', ['TEST-B', 'C1-TEST', 350, 'testing', 'b' * 32])
     database('INSERT INTO pwg_cables (serial_number,model_number,length_mm,status,public_token) VALUES (?,?,?,?,?)', ['TEST-C', 'C1-CLAIM', 500, 'passed', 'c' * 32])
@@ -132,6 +126,11 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         anonymous = Client(origin)
         status, body, headers, _ = anonymous.get()
         check(status == 200 and b'Welcome back' in body, 'Portal starts with the existing configuration and creates only its own tables')
+        if mysql:
+            portal_collation = database("SHOW FULL COLUMNS FROM pwg_portal_assignments LIKE 'serial_number'")[0]['Collation']
+            legacy_collation = 'utf8mb4_unicode_ci' if portal_collation != 'utf8mb4_unicode_ci' else 'utf8mb4_general_ci'
+            database('ALTER TABLE pwg_cables MODIFY serial_number VARCHAR(32) CHARACTER SET utf8mb4 COLLATE ' + legacy_collation + ' NOT NULL')
+            check(database("SHOW FULL COLUMNS FROM pwg_cables LIKE 'serial_number'")[0]['Collation'] != portal_collation, 'Legacy catalog and portal assignments use different MariaDB collations')
         database('DROP TABLE pwg_portal_cable_requests')
         database('DELETE FROM pwg_portal_schema WHERE version=2')
         check(anonymous.get()[0] == 200 and database('SELECT MAX(version) AS version FROM pwg_portal_schema')[0]['version'] == 2
