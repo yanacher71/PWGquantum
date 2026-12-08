@@ -152,6 +152,8 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         client_a = Client(origin); client_b = Client(origin)
         check('pending' in client_a.post('login', email='alice@example.test', password=customer_password)[3], 'Pending customers can sign in to an approval notice')
         check('pending' in client_a.get('documents')[3], 'Pending customers cannot view documents')
+        check('pending' in client_a.get('quote-request')[3] and 'pending' in client_a.post('quote_request',page='pending',subject='test',details='test')[3]
+              and not database('SELECT id FROM pwg_portal_tickets'), 'Pending customers cannot open or submit a quote request')
         check('pending' in client_a.post('cable_request', page='pending', serial_number='TEST-C')[3]
               and not database('SELECT * FROM pwg_portal_cable_requests'), 'Pending accounts cannot request a cable')
         admin = Client(origin)
@@ -239,6 +241,23 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         status, body, _, _ = admin.request('/portal/?page=ticket&id=' + ticket['id'], {'csrf': csrf, 'action': 'ticket_reply', 'ticket_id': ticket['id'], 'message': 'PWG reply', 'status': 'waiting_for_customer'})
         check(status == 200 and b'PWG reply' in body and b'Waiting for customer' in body, 'Staff can reply to a support request and update its status')
         check(b'PWG reply' in client_a.get('ticket', id=ticket['id'])[1], 'Customer sees the staff reply in their conversation')
+        orders_page = client_a.get('orders')[1]
+        check(b'href="/portal/?page=quote-request">Request a quote</a>' in orders_page, 'Orders links to the new quote request form')
+        check('login' in anonymous.get('quote-request')[3] and b'Send quote request' not in anonymous.get('quote-request')[1], 'Quote request form requires a customer session')
+        invalid = client_a.post('quote_request', page='quote-request', subject='C1 series', details='24 × 250 mm', needed_by='2027-02-30')
+        check(b'Enter a valid requested delivery date' in invalid[1] and not database("SELECT id FROM pwg_portal_tickets WHERE subject LIKE 'Quote request:%'"), 'Invalid quote date does not create a request')
+        body = client_a.request('/portal/?page=quote-request', {'csrf':'wrong','action':'quote_request','subject':'Quote','details':'24 cables'})[0]
+        check(body == 403, 'Quote requests require a valid CSRF token')
+        before_orders = database('SELECT id FROM pwg_portal_orders ORDER BY id')
+        status, body, _, _ = client_a.post('quote_request', page='quote-request', subject='C1 series quote', details='24 × 250 mm, SMA\n6 × 300 mm, SMA', reference='RFQ-44', needed_by='2027-03-11', customer_id=bob)
+        quote = database("SELECT id,customer_id FROM pwg_portal_tickets WHERE subject=?", ['Quote request: C1 series quote'])[0]
+        check(status == 200 and b'Quote request sent to PWG' in body and b'This is not an order' in body and b'RFQ-44' in body and quote['customer_id'] == alice, 'Customer submits a multiproduct quote request and sees confirmation')
+        check(database('SELECT id FROM pwg_portal_orders ORDER BY id') == before_orders, 'A quote request does not create an order')
+        check(b'C1 series quote' in client_a.get('orders')[1] and b'C1 series quote' in admin.get('admin-support')[1], 'Quote appears in customer Orders and in staff Support')
+        check(b'C1 series quote' not in client_b.get('orders')[1] and client_b.get('ticket', id=quote['id'])[0] == 404, 'Other customers cannot see the quote request')
+        csrf = re.search(rb'name="csrf" value="([a-f0-9]+)"', admin.get('admin-support')[1])[1].decode()
+        admin.request('/portal/?page=ticket&id=' + quote['id'], {'csrf': csrf, 'action': 'ticket_reply', 'ticket_id': quote['id'], 'message': 'PWG quote follow-up', 'status': 'waiting_for_customer'})
+        check(b'PWG quote follow-up' in client_a.get('ticket', id=quote['id'])[1], 'Staff can reply to the quote from the existing portal conversation')
         admin.post('admin_customer', page='admin', customer_id=alice, status='suspended')
         check('login' in client_a.get('documents')[3], 'Suspension immediately revokes an existing customer session')
         admin.post('admin_customer', page='admin', customer_id=alice, status='approved')

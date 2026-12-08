@@ -62,6 +62,11 @@ development server and is never enabled by the production configuration.
 
 ## Password recovery and communication
 
+Customers can use **Orders → Request a quote** to submit a new request without
+placing an order. They can follow it from **Your quote requests** in Orders.
+Staff find the resulting **Quote request:** conversation in **Support** and reply
+there. Orders are created separately after the commercial details are confirmed.
+
 This release does not send automated email. After approving an account, staff
 share the portal link with the customer. Support conversations remain inside
 the portal; staff should check the Support tab for new requests.
