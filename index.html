@@ -5,39 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PWG Quantum | Cryogenic Interconnect Platforms for Superconducting Quantum Systems</title>
   <meta name="description" content="PWG Quantum (Phononic Waveguides) designs cryogenic cable and interconnect platforms for superconducting qubit control, cryogenic RF/microwave links, and advanced test &amp; measurement. Email us or view the product catalog.">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
   <style>
     .pwg-photo-row { display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, .9fr); gap:48px; align-items:start; margin-bottom:32px; }
     .pwg-installation-photo { margin:0; min-width:0; }
     .pwg-installation-photo img { display:block; width:100%; height:auto; max-height:480px; object-fit:contain; border-radius:8px; }
-    /* Homepage brand and masthead */
-    .pwg-lockup { display:inline-flex; align-items:center; gap:12px; flex:none; }
-    .pwg-wave { width:88px; height:auto; flex:none; mix-blend-mode:multiply; }
-    .pwg-lockup .logo-text { border-inline-start:1px solid var(--color-border-strong); padding-inline-start:12px; }
-    .pwg-lockup .logo-title { font-size:1.16rem; line-height:1.15; font-weight:730; letter-spacing:-.035em; white-space:nowrap; }
-    .pwg-lockup .logo-title span { color:var(--color-accent); }
-    .pwg-lockup .logo-sub { margin-top:3px; font-size:.7rem; letter-spacing:.025em; white-space:nowrap; }
+    /* Homepage masthead */
     #hero {
       padding:calc(var(--header-height) + clamp(28px, 5vw, 68px)) 0 42px;
       background:linear-gradient(115deg, #edf4f9 0%, var(--color-bg) 62%);
     }
     #hero .hero-inner { grid-template-columns:minmax(0, 1.18fr) minmax(0, .82fr); gap:clamp(24px, 4vw, 56px); }
-    #hero .hero-copy::before {
-      content:"";
-      display:block;
-      width:66px;
-      height:3px;
-      border-radius:2px;
-      margin-bottom:clamp(14px, 2.4vw, 25px);
-      background:linear-gradient(90deg, var(--color-accent), #4088b5 64%, #bfceda);
-    }
-    #hero .hero-title {
-      font-size:clamp(1.95rem, 4.6vw, 3.5rem);
-      font-weight:720;
-      line-height:1.04;
-      letter-spacing:-.048em;
-      text-wrap:balance;
-    }
     #hero .hero-title-context {
       display:block;
       margin-top:.36em;
@@ -49,22 +27,11 @@
     }
     #hero .hero-figure { padding:8px; border:1px solid var(--color-border); border-radius:10px; background:var(--color-surface); }
     #hero .hero-figure img { border:0; border-radius:5px; }
-    .footer-brand.pwg-lockup { gap:10px; }
-    .footer-brand .pwg-wave { width:68px; }
-    @media (min-width:801px) and (max-width:1040px) {
-      .header-inner { gap:16px; padding-inline:24px; }
-      .main-nav ul { gap:clamp(12px, 2vw, 24px); }
-      .pwg-wave { width:70px; }
-      .pwg-lockup, .pwg-lockup .logo-text { gap:8px; }
-      .pwg-lockup .logo-text { padding-inline-start:8px; }
-    }
     @media (max-width:800px) {
       #hero .hero-inner { grid-template-columns:minmax(0, 1fr); }
       #hero .hero-figure { width:100%; max-width:500px; margin-inline:0; }
     }
     @media (max-width:620px) {
-      .pwg-wave { width:66px; }
-      .pwg-lockup .logo-title { font-size:1.02rem; }
       #hero { padding-bottom:30px; }
       #hero .hero-actions { gap:10px; margin-top:24px; }
     }
@@ -306,9 +273,11 @@
           </ul>
         </div>
         <div class="portal-actions">
-          <figure class="pwg-installation-photo" style="margin-bottom:24px;"><img src="cryostat-2.jpg" alt="PWG cable identification labels with QR codes inside a cryostat" loading="lazy" width="960" height="1280"></figure>
-          <a href="/portal/" class="btn btn-primary">Customer Sign In</a>
-          <a href="/portal/?page=register" class="btn btn-secondary">Request Access</a>
+          <figure class="portal-photo"><img src="cryostat-2.jpg" alt="PWG cable identification labels with QR codes inside a cryostat" loading="lazy" width="960" height="1280"></figure>
+          <div class="portal-buttons">
+            <a href="/portal/" class="btn btn-primary">Customer Sign In</a>
+            <a href="/portal/?page=register" class="btn btn-secondary">Request Access</a>
+          </div>
           <p class="portal-note">Existing customers can reach support directly at
             <a href="mailto:info@PWGquantum.com?subject=Support%20Request%20-%20PWG%20Quantum">info@PWGquantum.com</a>.
           </p>
