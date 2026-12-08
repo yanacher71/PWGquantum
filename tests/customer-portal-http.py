@@ -105,6 +105,7 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
     database('CREATE TABLE pwg_cables (id INTEGER PRIMARY KEY' + (' AUTO_INCREMENT' if mysql else ' AUTOINCREMENT') + ',serial_number VARCHAR(32) NOT NULL UNIQUE,model_number VARCHAR(64),length_mm INTEGER,status VARCHAR(24),public_token VARCHAR(32))')
     database('INSERT INTO pwg_cables (serial_number,model_number,length_mm,status,public_token) VALUES (?,?,?,?,?)', ['TEST-A', 'C1-TEST', 250, 'passed', 'a' * 32])
     database('INSERT INTO pwg_cables (serial_number,model_number,length_mm,status,public_token) VALUES (?,?,?,?,?)', ['TEST-B', 'C1-TEST', 350, 'testing', 'b' * 32])
+    database('INSERT INTO pwg_cables (serial_number,model_number,length_mm,status,public_token) VALUES (?,?,?,?,?)', ['TEST-C', 'C1-CLAIM', 500, 'passed', 'c' * 32])
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -125,6 +126,10 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         anonymous = Client(origin)
         status, body, headers, _ = anonymous.get()
         check(status == 200 and b'Welcome back' in body, 'Portal starts with the existing configuration and creates only its own tables')
+        database('DROP TABLE pwg_portal_cable_requests')
+        database('DELETE FROM pwg_portal_schema WHERE version=2')
+        check(anonymous.get()[0] == 200 and database('SELECT MAX(version) AS version FROM pwg_portal_schema')[0]['version'] == 2
+              and database('SELECT * FROM pwg_portal_cable_requests') == [], 'Existing v1 databases add the request table without changing cable records')
         check('no-store' in headers['Cache-Control'] and headers['Referrer-Policy'] == 'no-referrer', 'Private pages disable caching and referrers')
         check('HttpOnly' in headers.get('Set-Cookie', '') and 'SameSite=Lax' in headers.get('Set-Cookie', ''), 'Session cookies are HttpOnly and SameSite')
         check('script-src' in headers['Content-Security-Policy'], 'Portal applies its content security policy')
@@ -142,6 +147,8 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         client_a = Client(origin); client_b = Client(origin)
         check('pending' in client_a.post('login', email='alice@example.test', password=customer_password)[3], 'Pending customers can sign in to an approval notice')
         check('pending' in client_a.get('documents')[3], 'Pending customers cannot view documents')
+        check('pending' in client_a.post('cable_request', page='pending', serial_number='TEST-C')[3]
+              and not database('SELECT * FROM pwg_portal_cable_requests'), 'Pending accounts cannot request a cable')
         admin = Client(origin)
         admin_login_url = admin.post('admin_login', page='admin-login', password=admin_password)[3]
         check(urllib.parse.parse_qs(urllib.parse.urlparse(admin_login_url).query).get('page') == ['admin'], 'Staff sign-in reuses the existing administrator password')
@@ -164,6 +171,36 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         check(client_a.get('order', id=orders['ORDER-B'])[0] == 404, 'Direct access to another customer order is denied')
         body = client_a.get('cables')[1]
         check(b'TEST-A' in body and b'TEST-B' not in body and ('/c/' + 'a' * 32).encode() in body, 'Customers see only their assigned cables with existing QR-token links')
+        dashboard = client_a.get('dashboard')[1]
+        check(b'TEST-A' in dashboard and b'TEST-B' not in dashboard and b'#request-cable' in dashboard, 'Dashboard shows assigned serials and a request link without exposing other customers’ cables')
+        status, body, _, _ = admin.post('admin_assign', page='admin-cables', customer_id=alice, serial_number='TEST-C', order_id='')
+        check(status == 200 and b'Cable assigned' in body and b'TEST-C' in client_a.get('dashboard')[1] and b'TEST-C' in client_a.get('cables')[1] and b'TEST-C' not in client_b.get('cables')[1], 'Staff assignment appears on both customer pages even without an order')
+        admin.post('admin_unassign', page='admin-cables', customer_id=alice, serial_number='TEST-C')
+        check(b'TEST-C' not in client_a.get('dashboard')[1], 'Unassigning a cable also removes it from the dashboard')
+        prefill = admin.get('admin-cables', serial='TEST-C')[1]
+        check(b'list="cable-serials" value="TEST-C"' in prefill, 'Cable catalog can open the assignment form with the serial prefilled')
+        check('login' in anonymous.get('cables')[3], 'Anonymous users cannot open cable requests')
+        check(client_a.request('/portal/?page=cables', {'csrf':'wrong', 'action':'cable_request', 'serial_number':'TEST-C'})[0] == 403, 'Customer cable requests enforce CSRF protection')
+        status, body, _, _ = client_a.post('cable_request', page='cables', serial_number='test-c', customer_id=bob, status='approved')
+        request = database('SELECT * FROM pwg_portal_cable_requests')[0]
+        check(status == 200 and b'Request sent' in body and b'Pending' in body and request['customer_id'] == alice and request['serial_number'] == 'TEST-C' and request['status'] == 'pending', 'A cable request is normalized and stays pending for the logged-in account')
+        check(b'C1-CLAIM' not in body and ('/c/' + 'c'*32).encode() not in body and b'TEST-C' not in client_b.get('cables')[1], 'A pending request exposes no cable data or token to either customer')
+        client_a.post('cable_request', page='cables', serial_number='TEST-C')
+        check(len(database('SELECT * FROM pwg_portal_cable_requests')) == 1, 'Duplicate serial requests do not create duplicate records')
+        check(client_a.post('admin_cable_review', page='cables', request_id=request['id'], decision='approved')[0] == 403, 'A customer cannot approve a cable request')
+        check(b'Alice Laboratory' in admin.get('admin-cables')[1] and b'Approve and assign' in admin.get('admin-cables')[1], 'Staff see the requesting account in the review queue')
+        status, body, _, _ = admin.post('admin_cable_review', page='admin-cables', request_id=request['id'], decision='approved')
+        check(status == 200 and b'Request approved and cable assigned' in body and b'C1-CLAIM' in client_a.get('cables')[1] and b'C1-CLAIM' in client_a.get('dashboard')[1] and b'C1-CLAIM' not in client_b.get('cables')[1], 'Approval assigns the cable to the requester and only that account')
+        status, body, _, _ = admin.post('admin_cable_review', page='admin-cables', request_id=request['id'], decision='declined')
+        check(b'no longer pending' in body and database('SELECT status FROM pwg_portal_cable_requests WHERE id=?', [request['id']])[0]['status'] == 'approved', 'A second review cannot reverse a decision')
+        status, body, _, _ = client_a.post('cable_request', page='cables', serial_number='NO-SUCH-CABLE')
+        check(status == 200 and b'Request sent' in body and b'No matching cable record' not in body, 'Customer requests do not reveal whether an unassigned serial exists')
+        unknown = database('SELECT id FROM pwg_portal_cable_requests WHERE serial_number=?', ['NO-SUCH-CABLE'])[0]['id']
+        status, body, _, _ = admin.post('admin_cable_review', page='admin-cables', request_id=unknown, decision='approved')
+        check(b'Select a serial number that exists' in body and database('SELECT status FROM pwg_portal_cable_requests WHERE id=?', [unknown])[0]['status'] == 'pending'
+              and not database('SELECT serial_number FROM pwg_portal_assignments WHERE serial_number=?', ['NO-SUCH-CABLE']), 'Approval of a missing cable leaves the request pending and grants nothing')
+        admin.post('admin_cable_review', page='admin-cables', request_id=unknown, decision='declined')
+        check(b'Declined' in client_a.get('cables')[1], 'Staff can decline a request and the requesting customer sees the status')
         pdf = b'%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n'
         for customer, order, title in [(alice, orders['ORDER-A'], 'Alice report'), (bob, orders['ORDER-B'], 'Bob report')]:
             csrf = re.search(rb'name="csrf" value="([a-f0-9]+)"', admin.get('admin-documents')[1])[1].decode()
@@ -204,7 +241,7 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         check('dashboard' in client_a.post('login', email='alice@example.test', password=new_password)[3], 'The recovered customer can sign in with the new password')
         status, body, _, _ = client_a.post('change_password', page='account', current_password=new_password, password=customer_password, password_confirm=customer_password)
         check(status == 200 and b'Password updated' in body, 'A customer can change their own password')
-        check(database('SELECT serial_number FROM pwg_cables ORDER BY serial_number') == [{'serial_number': 'TEST-A'}, {'serial_number': 'TEST-B'}], 'Portal workflows preserve existing cable records')
+        check(database('SELECT serial_number FROM pwg_cables ORDER BY serial_number') == [{'serial_number': 'TEST-A'}, {'serial_number': 'TEST-B'}, {'serial_number': 'TEST-C'}], 'Portal workflows preserve existing cable records')
         check(len(database('SELECT * FROM pwg_portal_audit')) >= 8, 'Privileged account and sharing changes create an audit record')
         for _ in range(13):
             status, _, _, _ = anonymous.post('login', email='rate@example.test', password='wrong-password')

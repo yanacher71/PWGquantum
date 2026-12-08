@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         catch (InvalidArgumentException $e) { $error = $e->getMessage(); }
         catch (Throwable $e) {
             error_log('PWG portal action: ' . $e->getMessage());
-            $error = 'The change could not be saved. Check the values and try again; order numbers must be unique.';
+            $error = 'The change could not be saved. Check the values and try again.';
         }
     }
 }

@@ -21,8 +21,10 @@ function pwg_portal_one(PDO $db, string $sql, array $params = []): ?array {
     return pwg_portal_query($db, $sql, $params)->fetch() ?: null;
 }
 function pwg_portal_schema(PDO $db): void {
+    $version = 0;
     try {
-        if ((int)$db->query('SELECT MAX(version) FROM pwg_portal_schema')->fetchColumn() >= 1) return;
+        $version = (int)$db->query('SELECT MAX(version) FROM pwg_portal_schema')->fetchColumn();
+        if ($version >= 2) return;
     } catch (PDOException $e) {
         if (!in_array((string)$e->getCode(), ['42S02', 'HY000'], true)) throw $e;
     }
@@ -58,17 +60,25 @@ function pwg_portal_schema(PDO $db): void {
         'audit' => 'id CHAR(32) PRIMARY KEY, actor VARCHAR(32) NOT NULL, action VARCHAR(60) NOT NULL,
             entity_id VARCHAR(80) NOT NULL, created_at VARCHAR(19) NOT NULL',
     ];
-    foreach ($tables as $name => $columns) $db->exec('CREATE TABLE IF NOT EXISTS pwg_portal_' . $name . ' (' . $columns . ')' . $suffix);
-    foreach (['attempts' => 'bucket, created_at', 'orders' => 'customer_id', 'assignments' => 'serial_number',
-        'documents' => 'customer_id', 'tickets' => 'customer_id', 'messages' => 'ticket_id'] as $table => $columns) {
-        try { $db->exec('CREATE INDEX pwg_portal_' . $table . '_lookup ON pwg_portal_' . $table . ' (' . $columns . ')'); }
-        catch (PDOException $e) {
-            $driverCode = (int)($e->errorInfo[1] ?? 0);
-            if ($driverCode !== 1061 && !str_contains($e->getMessage(), 'already exists')) throw $e;
-        }
-    }
     $insert = $suffix === '' ? 'INSERT OR IGNORE' : 'INSERT IGNORE';
-    $db->exec($insert . ' INTO pwg_portal_schema (version) VALUES (1)');
+    if ($version < 1) {
+        foreach ($tables as $name => $columns) $db->exec('CREATE TABLE IF NOT EXISTS pwg_portal_' . $name . ' (' . $columns . ')' . $suffix);
+        foreach (['attempts' => 'bucket, created_at', 'orders' => 'customer_id', 'assignments' => 'serial_number',
+            'documents' => 'customer_id', 'tickets' => 'customer_id', 'messages' => 'ticket_id'] as $table => $columns) {
+            try { $db->exec('CREATE INDEX pwg_portal_' . $table . '_lookup ON pwg_portal_' . $table . ' (' . $columns . ')'); }
+            catch (PDOException $e) {
+                $driverCode = (int)($e->errorInfo[1] ?? 0);
+                if ($driverCode !== 1061 && !str_contains($e->getMessage(), 'already exists')) throw $e;
+            }
+        }
+        $db->exec($insert . ' INTO pwg_portal_schema (version) VALUES (1)');
+    }
+    $db->exec("CREATE TABLE IF NOT EXISTS pwg_portal_cable_requests (
+        id CHAR(32) PRIMARY KEY, customer_id CHAR(32) NOT NULL, serial_number VARCHAR(32) NOT NULL,
+        status VARCHAR(16) NOT NULL, created_at VARCHAR(19) NOT NULL, reviewed_at VARCHAR(19) NULL,
+        UNIQUE (customer_id, serial_number), FOREIGN KEY (customer_id) REFERENCES pwg_portal_customers(id)
+    )" . $suffix);
+    $db->exec($insert . ' INTO pwg_portal_schema (version) VALUES (2)');
 }
 function pwg_portal_start(): array {
     $file = getenv('PWG_PORTAL_CONFIG') ?: dirname(__DIR__, 2) . '/pwg-db-config.php';
@@ -158,6 +168,17 @@ function pwg_portal_order_for_customer(PDO $db, string $id, string $customer): ?
     if ($id === '') return null;
     if (!pwg_portal_one($db, 'SELECT id FROM pwg_portal_orders WHERE id=? AND customer_id=?', [$id, $customer])) throw new InvalidArgumentException('The order must belong to the selected customer.');
     return $id;
+}
+function pwg_portal_serial(string $serial): string {
+    $serial = strtoupper($serial);
+    if (!preg_match('/\A[A-Z0-9_-]{1,32}\z/D', $serial)) throw new InvalidArgumentException('Enter the serial number printed on the cable label.');
+    return $serial;
+}
+function pwg_portal_cables(PDO $db, string $customer, ?string $order = null): array {
+    $sql = 'SELECT c.serial_number,c.model_number,c.length_mm,c.status,c.public_token
+        FROM pwg_portal_assignments a JOIN pwg_cables c ON c.serial_number=a.serial_number WHERE a.customer_id=?';
+    return pwg_portal_query($db, $sql . ($order === null ? '' : ' AND a.order_id=?') . ' ORDER BY c.serial_number',
+        $order === null ? [$customer] : [$customer, $order])->fetchAll();
 }
 function pwg_portal_storage(array $config): string {
     $directory = $config['portal_storage'] ?? dirname(__DIR__, 2) . '/pwg-portal-storage';
@@ -264,15 +285,71 @@ function pwg_portal_action(array $ctx): void {
         else { $id = pwg_portal_id(); pwg_portal_query($db, 'INSERT INTO pwg_portal_orders (order_number,customer_po,status,currency,total,estimated_ship_date,tracking_url,notes,updated_at,id,customer_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [...$values, $id, $customer['id'], pwg_portal_now()]); }
         pwg_portal_audit($db, $ctx, 'order.saved', $id); pwg_portal_flash('Order saved.'); pwg_portal_redirect('admin-orders');
     }
-    if ($action === 'admin_assign') {
-        $customer = pwg_portal_customer($db, pwg_portal_input('customer_id', 32));
-        $serial = strtoupper(pwg_portal_input('serial_number', 32));
-        if (!preg_match('/\A[A-Z0-9_-]{1,32}\z/D', $serial) || !pwg_portal_one($db, 'SELECT serial_number FROM pwg_cables WHERE serial_number=?', [$serial])) throw new InvalidArgumentException('Select a serial number that exists in Cable Admin.');
-        $order = pwg_portal_order_for_customer($db, pwg_portal_input('order_id', 32, false), $customer['id']);
-        $exists = pwg_portal_one($db, 'SELECT customer_id FROM pwg_portal_assignments WHERE customer_id=? AND serial_number=?', [$customer['id'], $serial]);
-        if ($exists) pwg_portal_query($db, 'UPDATE pwg_portal_assignments SET order_id=? WHERE customer_id=? AND serial_number=?', [$order, $customer['id'], $serial]);
-        else pwg_portal_query($db, 'INSERT INTO pwg_portal_assignments (customer_id,serial_number,order_id,created_at) VALUES (?,?,?,?)', [$customer['id'], $serial, $order, pwg_portal_now()]);
-        pwg_portal_audit($db, $ctx, 'cable.assigned', $serial); pwg_portal_flash('Cable assigned.'); pwg_portal_redirect('admin-cables');
+    if ($action === 'cable_request') {
+        $customer = pwg_portal_require_customer($ctx);
+        $serial = pwg_portal_serial(pwg_portal_input('serial_number', 32));
+        if (pwg_portal_one($db, 'SELECT customer_id FROM pwg_portal_assignments WHERE customer_id=? AND serial_number=?', [$customer['id'], $serial])) {
+            pwg_portal_flash('This cable is already in your account.'); pwg_portal_redirect('cables');
+        }
+        pwg_portal_rate($db, 'cable_request:' . $customer['id'], 12);
+        // Never look up an unassigned serial on behalf of a customer.
+        $duplicate = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+            ? ' ON DUPLICATE KEY UPDATE id=id' : ' ON CONFLICT (customer_id,serial_number) DO NOTHING';
+        $id = pwg_portal_id();
+        $inserted = pwg_portal_query($db, "INSERT INTO pwg_portal_cable_requests
+            (id,customer_id,serial_number,status,created_at) VALUES (?,?,?,'pending',?)" . $duplicate,
+            [$id, $customer['id'], $serial, pwg_portal_now()])->rowCount();
+        if ($inserted) pwg_portal_audit($db, $ctx, 'cable.requested', $id);
+        pwg_portal_flash($inserted ? 'Request sent to PWG for review.' : 'A request for this serial is already in your request history.');
+        pwg_portal_redirect('cables');
+    }
+    if ($action === 'admin_assign' || $action === 'admin_cable_review') {
+        $review = $action === 'admin_cable_review';
+        $request = null;
+        if ($review) {
+            $request = pwg_portal_one($db, "SELECT * FROM pwg_portal_cable_requests WHERE id=? AND status='pending'",
+                [pwg_portal_input('request_id', 32)]);
+            if (!$request) throw new InvalidArgumentException('This request is no longer pending.');
+            $decision = pwg_portal_input('decision', 16);
+            if (!in_array($decision, ['approved', 'declined'], true)) throw new InvalidArgumentException('Select a decision.');
+        }
+        $db->beginTransaction();
+        try {
+            if ($review && $decision === 'declined') {
+                $changed = pwg_portal_query($db, "UPDATE pwg_portal_cable_requests SET status='declined',reviewed_at=? WHERE id=? AND status='pending'",
+                    [pwg_portal_now(), $request['id']])->rowCount();
+                if (!$changed) throw new InvalidArgumentException('This request is no longer pending.');
+                pwg_portal_audit($db, $ctx, 'cable.request_declined', $request['id']);
+            } else {
+                $customer = pwg_portal_customer($db, $review ? $request['customer_id'] : pwg_portal_input('customer_id', 32));
+                $serial = $review ? $request['serial_number'] : pwg_portal_serial(pwg_portal_input('serial_number', 32));
+                $cable = pwg_portal_one($db, 'SELECT serial_number FROM pwg_cables WHERE serial_number=?', [$serial]);
+                if (!$cable) throw new InvalidArgumentException('Select a serial number that exists in Cable Admin.');
+                $canonical = $cable['serial_number'];
+                $order = $review ? null : pwg_portal_order_for_customer($db, pwg_portal_input('order_id', 32, false), $customer['id']);
+                if ($review) {
+                    $changed = pwg_portal_query($db, "UPDATE pwg_portal_cable_requests SET status='approved',reviewed_at=? WHERE id=? AND status='pending'",
+                        [pwg_portal_now(), $request['id']])->rowCount();
+                    if (!$changed) throw new InvalidArgumentException('This request is no longer pending.');
+                } else {
+                    pwg_portal_query($db, "UPDATE pwg_portal_cable_requests SET status='approved',reviewed_at=? WHERE customer_id=? AND serial_number=? AND status='pending'",
+                        [pwg_portal_now(), $customer['id'], $serial]);
+                }
+                // An approval without an order must not remove an existing order link.
+                $duplicate = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+                    ? ' ON DUPLICATE KEY UPDATE order_id=COALESCE(VALUES(order_id),order_id)'
+                    : ' ON CONFLICT (customer_id,serial_number) DO UPDATE SET order_id=COALESCE(excluded.order_id,pwg_portal_assignments.order_id)';
+                pwg_portal_query($db, 'INSERT INTO pwg_portal_assignments (customer_id,serial_number,order_id,created_at) VALUES (?,?,?,?)' . $duplicate,
+                    [$customer['id'], $canonical, $order, pwg_portal_now()]);
+                pwg_portal_audit($db, $ctx, $review ? 'cable.request_approved' : 'cable.assigned', $review ? $request['id'] : $canonical);
+            }
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $e;
+        }
+        pwg_portal_flash(!$review ? 'Cable assigned.' : ($decision === 'approved' ? 'Request approved and cable assigned.' : 'Request declined.'));
+        pwg_portal_redirect('admin-cables');
     }
     if ($action === 'admin_unassign') {
         $customer = pwg_portal_input('customer_id', 32); $serial = pwg_portal_input('serial_number', 32);
