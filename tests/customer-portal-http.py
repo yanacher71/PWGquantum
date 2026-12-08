@@ -86,6 +86,7 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         'username': os.environ.get('PWG_TEST_MYSQL_USER', ''),
         'password': os.environ.get('PWG_TEST_MYSQL_PASSWORD', ''),
         'portal_storage': str(temp / 'private-files'),
+        'rfq_test_outbox': str(temp / 'rfq-mail.jsonl'),
     }
     config_path = temp / 'config.php'
     config_script = r'''$v=json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR);
@@ -132,8 +133,9 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
             database('ALTER TABLE pwg_cables MODIFY serial_number VARCHAR(32) CHARACTER SET utf8mb4 COLLATE ' + legacy_collation + ' NOT NULL')
             check(database("SHOW FULL COLUMNS FROM pwg_cables LIKE 'serial_number'")[0]['Collation'] != portal_collation, 'Legacy catalog and portal assignments use different MariaDB collations')
         database('DROP TABLE pwg_portal_cable_requests')
-        database('DELETE FROM pwg_portal_schema WHERE version=2')
-        check(anonymous.get()[0] == 200 and database('SELECT MAX(version) AS version FROM pwg_portal_schema')[0]['version'] == 2
+        database('DROP TABLE pwg_portal_rfq')
+        database('DELETE FROM pwg_portal_schema WHERE version>=2')
+        check(anonymous.get()[0] == 200 and database('SELECT MAX(version) AS version FROM pwg_portal_schema')[0]['version'] == 3
               and database('SELECT * FROM pwg_portal_cable_requests') == [], 'Existing v1 databases add the request table without changing cable records')
         check('no-store' in headers['Cache-Control'] and headers['Referrer-Policy'] == 'no-referrer', 'Private pages disable caching and referrers')
         check('HttpOnly' in headers.get('Set-Cookie', '') and 'SameSite=Lax' in headers.get('Set-Cookie', ''), 'Session cookies are HttpOnly and SameSite')
@@ -258,6 +260,52 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         csrf = re.search(rb'name="csrf" value="([a-f0-9]+)"', admin.get('admin-support')[1])[1].decode()
         admin.request('/portal/?page=ticket&id=' + quote['id'], {'csrf': csrf, 'action': 'ticket_reply', 'ticket_id': quote['id'], 'message': 'PWG quote follow-up', 'status': 'waiting_for_customer'})
         check(b'PWG quote follow-up' in client_a.get('ticket', id=quote['id'])[1], 'Staff can reply to the quote from the existing portal conversation')
+        rfq_payload = [
+            {'geometry':'0047', 'length':'250', 'end_a':'SMAM', 'end_b':'NONE', 'inner':'CN10', 'outer':'STD',
+             'features':['NM'], 'plating':[{'metal':'PD','thickness':'0.750'},{'metal':'AU','thickness':'0.110'}], 'quantity':'24'},
+            {'geometry':'0047E', 'length':'300', 'end_a':'NONE', 'end_b':'NONE', 'inner':'STD', 'outer':'STD',
+             'features':[], 'plating':[], 'quantity':'6'},
+        ]
+        rfq_values = {'subject':'Two cable builds','company':'Test lab','contact':'Sample Customer',
+                      'items':json.dumps(rfq_payload),'notes':'RFQ in EUR','needed_by':'2027-04-01'}
+        outbox = temp / 'rfq-mail.jsonl'
+        def mail_out():
+            return [json.loads(line) for line in outbox.read_text().splitlines()] if outbox.exists() else []
+
+        body = anonymous.get('quote-configurator')[1]
+        check(b'Configure a C1 cable' in body and b'Connector A' in body and b'Connector B' in body and b'None / unterminated' in body, 'The public catalog configurator offers independent connector choices')
+        account_form = client_a.get('quote-request')[1]
+        check(b'Configure a C1 cable' in account_form and b'value="alice@example.test" readonly' in account_form
+              and b'value="Alice" readonly' in account_form, 'The Orders builder automatically uses read-only portal identity')
+        completed = client_a.post('rfq_submit', page='quote-request', email='alice@example.test', **rfq_values)
+        check(b'Quote request received' in completed[1] and b'PWG-C1-0047-MIXED-0250' in completed[1]
+              and b'PWG-C1-0047E-RAW-0300' in completed[1] and b'Palladium' in completed[1],
+              'Approved customer submits mixed and unterminated cables together with no extra verification')
+        check(len(mail_out())==1 and mail_out()[0]['to']=='info@pwgquantum.com' and '\t24\t' in mail_out()[0]['body']
+              and '\t6\t' in mail_out()[0]['body'], 'PWG receives both quantities in one RFQ email')
+        invalid_rows = json.loads(json.dumps(rfq_payload)); invalid_rows[0]['end_a']='unlisted'
+        invalid = anonymous.post('rfq_submit', page='quote-configurator', email='guest@example.test', **{**rfq_values,'items':json.dumps(invalid_rows)})
+        check(b'Select the cable materials and connectors' in invalid[1] and len(mail_out())==1, 'Invalid connector choices cannot send mail')
+        pending = anonymous.post('rfq_submit', page='quote-configurator', email='guest@example.test', **{**rfq_values,'subject':'Guest two-item quote'})
+        check(b'Check your email' in pending[1] and len(mail_out())==2 and mail_out()[1]['to']=='guest@example.test'
+              and b'Guest two-item quote' not in admin.get('admin-rfq')[1], 'Guest receives verification only; pending requests are invisible to staff')
+        token = re.search(r'token=([a-f0-9]{64})', mail_out()[1]['body'])[1]
+        check(database('SELECT token_hash FROM pwg_portal_rfq WHERE email=?', ['guest@example.test'])[0]['token_hash'] == hashlib.sha256(token.encode()).hexdigest(), 'Verification token is stored only as a hash')
+        new_browser = Client(origin)
+        check(b'Verify email and send request' in new_browser.get('quote-verify',token=token)[1] and len(mail_out())==2, 'Opening the email link alone does not submit the quote')
+        verify_path = '/portal/?page=quote-verify&token=' + token
+        csrf = re.search(rb'name="csrf" value="([a-f0-9]+)"', new_browser.request(verify_path)[1])[1].decode()
+        confirmed = new_browser.request(verify_path, {'csrf':csrf, 'action':'rfq_confirm', 'token':token})
+        check(b'Quote request received' in confirmed[1] and len(mail_out())==3 and 'guest@example.test' in mail_out()[2]['body']
+              and b'Guest two-item quote' in admin.get('admin-rfq')[1], 'Guest confirmation sends a single team email and adds a durable staff record')
+        check(b'already used' in new_browser.request(verify_path, {'csrf':csrf, 'action':'rfq_confirm', 'token':token})[1]
+              and len(mail_out())==3, 'A confirmation cannot deliver the RFQ twice')
+        check('admin-login' in anonymous.get('admin-rfq')[3] and b'Guest two-item quote' not in client_a.get('orders')[1],
+              'A public verification does not open an account or attach to a different customer')
+        alternate = client_a.post('rfq_submit', page='quote-request', email='alternate@example.test', **rfq_values)
+        check(b'Quote request received' in alternate[1] and mail_out()[-1]['to']=='info@pwgquantum.com'
+              and 'Email: alice@example.test' in mail_out()[-1]['body'] and 'Customer: Alice' in mail_out()[-1]['body']
+              and 'alternate@example.test' not in mail_out()[-1]['body'], 'The server ignores submitted identity overrides for approved signed-in customers')
         admin.post('admin_customer', page='admin', customer_id=alice, status='suspended')
         check('login' in client_a.get('documents')[3], 'Suspension immediately revokes an existing customer session')
         admin.post('admin_customer', page='admin', customer_id=alice, status='approved')

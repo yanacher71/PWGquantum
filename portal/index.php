@@ -10,7 +10,7 @@ catch (Throwable $e) {
 $db = $ctx['db'];
 $page = $_GET['page'] ?? ($ctx['admin'] ? 'admin' : ($ctx['customer'] ? 'dashboard' : 'login'));
 if (!is_string($page)) { http_response_code(400); exit('Invalid page.'); }
-$public = ['login', 'register', 'reset', 'admin-login', 'help'];
+$public = ['login', 'register', 'reset', 'admin-login', 'help', 'quote-configurator', 'quote-verify'];
 if ($page === 'pending') {
     if (!$ctx['customer']) pwg_portal_redirect('login');
     if ($ctx['customer']['status'] === 'approved') pwg_portal_redirect('dashboard');
