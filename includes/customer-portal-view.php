@@ -56,7 +56,7 @@ $customers = $ctx['admin'] ? pwg_portal_query($db, "SELECT id,name,email,company
 $allOrders = $ctx['admin'] ? pwg_portal_query($db, 'SELECT id,customer_id,order_number FROM pwg_portal_orders ORDER BY created_at DESC')->fetchAll() : [];
 $owner = $ctx['customer']['id'] ?? '';
 ?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title><?=ph($title)?> | PWG Customer Portal</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/portal/assets/portal.css?v=2"><script src="/portal/assets/portal.js?v=2" defer></script></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title><?=ph($title)?> | PWG Customer Portal</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/portal/assets/portal.css?v=3"><script src="/portal/assets/portal.js?v=2" defer></script></head>
 <body class="<?=$authPage ? 'auth-body' : 'workspace-body'?>">
 <?php if ($authPage): ?>
 <header class="auth-header"><a class="brand" href="/"><img src="/logo.gif" alt="" width="36" height="36"><span>PWG Quantum<small>Customer Portal</small></span></a><a href="/">Main website</a></header>
@@ -89,7 +89,12 @@ $owner = $ctx['customer']['id'] ?? '';
 <?php elseif ($page === 'dashboard'): ?>
 <p class="page-intro">Welcome, <?=ph($ctx['customer']['name'])?>. Here is the hardware and documentation shared with your account.</p>
 <?php $customerCables = customer_cables_for_view($db, $owner); ?>
-<div class="stats"><?php foreach (['orders'=>'Orders','assignments'=>'Cables','documents'=>'Documents','tickets'=>'Support requests'] as $table=>$label): $count=$table==='assignments' ? ($customerCables === null ? '—' : count($customerCables)) : (int)pwg_portal_query($db,'SELECT COUNT(*) FROM pwg_portal_'.$table.' WHERE customer_id=?',[$owner])->fetchColumn(); ?><div class="stat"><span><?=ph($label)?></span><strong><?=$count?></strong></div><?php endforeach; ?></div>
+<div class="stats">
+<?php foreach (['orders'=>['Orders','orders'],'assignments'=>['Cables','cables'],'documents'=>['Documents','documents'],'tickets'=>['Support requests','support']] as $table=>[$label,$destination]):
+    $count=$table==='assignments' ? ($customerCables === null ? '—' : count($customerCables)) : (int)pwg_portal_query($db,'SELECT COUNT(*) FROM pwg_portal_'.$table.' WHERE customer_id=?',[$owner])->fetchColumn(); ?>
+<a class="stat" href="<?=pu($destination)?>"><span><?=ph($label)?></span><strong><?=$count?></strong><span class="stat-arrow" aria-hidden="true">→</span></a>
+<?php endforeach; ?>
+</div>
 <section class="panel"><div class="section-heading"><h2>Your cables</h2><a href="<?=pu('cables')?>#request-cable">Add a cable</a></div><?php customer_cables_table($customerCables, 5); ?><?php if(count($customerCables ?? [])>5): ?><p><a href="<?=pu('cables')?>">View all cables</a></p><?php endif; ?></section>
 <section class="panel"><div class="section-heading"><h2>Recent orders</h2><a href="<?=pu('orders')?>">All orders</a></div><?php $rows=pwg_portal_query($db,'SELECT * FROM pwg_portal_orders WHERE customer_id=? ORDER BY created_at DESC LIMIT 5',[$owner])->fetchAll(); if (!$rows): empty_panel('Your orders will appear here','PWG will connect your orders to this account.'); else: ?><div class="order-list"><?php foreach($rows as $row): ?><a class="order-row" href="<?=pu('order',['id'=>$row['id']])?>"><div><strong><?=ph($row['order_number'])?></strong><span>Customer PO: <?=ph($row['customer_po']?:'—')?></span></div><?=badge($row['status'])?></a><?php endforeach; ?></div><?php endif; ?></section>
 <div class="quick-grid"><a class="quick-card" href="<?=pu('cables')?>"><h2>Cable records & measurements</h2><p>Find your serial numbers, specifications, reports, and available measurement data.</p></a><a class="quick-card" href="<?=pu('support')?>"><h2>Talk to PWG</h2><p>Ask a technical question or follow up on an order.</p></a></div>
