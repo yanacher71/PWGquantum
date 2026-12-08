@@ -174,9 +174,19 @@ function pwg_portal_serial(string $serial): string {
     if (!preg_match('/\A[A-Z0-9_-]{1,32}\z/D', $serial)) throw new InvalidArgumentException('Enter the serial number printed on the cable label.');
     return $serial;
 }
+function pwg_portal_cable_serial_match(PDO $db, string $column): string {
+    // These are fixed internal SQL identifiers, not request values. The cable
+    // catalog predates the portal and may use a different MySQL collation.
+    if (!in_array($column, ['a.serial_number', 'r.serial_number'], true)) {
+        throw new LogicException('Unexpected portal cable column.');
+    }
+    return $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+        ? 'CONVERT(c.serial_number USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(' . $column . ' USING utf8mb4) COLLATE utf8mb4_unicode_ci'
+        : 'c.serial_number = ' . $column;
+}
 function pwg_portal_cables(PDO $db, string $customer, ?string $order = null): array {
     $sql = 'SELECT c.serial_number,c.model_number,c.length_mm,c.status,c.public_token
-        FROM pwg_portal_assignments a JOIN pwg_cables c ON c.serial_number=a.serial_number WHERE a.customer_id=?';
+        FROM pwg_portal_assignments a JOIN pwg_cables c ON ' . pwg_portal_cable_serial_match($db, 'a.serial_number') . ' WHERE a.customer_id=?';
     return pwg_portal_query($db, $sql . ($order === null ? '' : ' AND a.order_id=?') . ' ORDER BY c.serial_number',
         $order === null ? [$customer] : [$customer, $order])->fetchAll();
 }
