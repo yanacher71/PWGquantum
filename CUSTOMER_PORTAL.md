@@ -93,6 +93,16 @@ expires in one hour, and becomes invalid after use or after another link is
 created. Only its SHA-256 hash is stored in the database. Changing or resetting
 a password revokes other customer sessions.
 
+## Cable test PDFs
+
+From **Cables & measurements**, select assigned cables and choose
+**Download Selected (PDF)**, or choose **Download All (PDF)**. The portal
+generates one private PDF with published test conditions, TDR and reflection
+charts, sample values, and embedded full-resolution numeric CSV files (where
+measurements are available). A cable without measurements is marked as such.
+The PDF never includes internal calibration files, Google Drive identifiers,
+QR tokens, or other customers' data. Nothing is sent to an AI service.
+
 ## Existing cable QR access
 
 Printed `/c/<token>` cable QR links keep their existing capability-based access
