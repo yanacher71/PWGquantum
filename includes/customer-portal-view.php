@@ -67,7 +67,7 @@ $customers = $ctx['admin'] ? pwg_portal_query($db, "SELECT id,name,email,company
 $allOrders = $ctx['admin'] ? pwg_portal_query($db, 'SELECT id,customer_id,order_number FROM pwg_portal_orders ORDER BY created_at DESC')->fetchAll() : [];
 $owner = $ctx['customer']['id'] ?? '';
 ?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title><?=ph($title)?> | PWG Customer Portal</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/portal/assets/portal.css?v=7"><script src="/portal/assets/portal.js?v=2" defer></script><?php if(in_array($page,['quote-request','quote-configurator'],true)): ?><script src="/portal/assets/rfq.js?v=1" defer></script><?php endif; ?></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title><?=ph($title)?> | PWG Customer Portal</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/portal/assets/portal.css?v=8"><script src="/portal/assets/portal.js?v=2" defer></script><?php if(in_array($page,['quote-request','quote-configurator'],true)): ?><script src="/portal/assets/rfq.js?v=1" defer></script><?php endif; ?><?php if($page === 'cables'): ?><script src="/portal/assets/vendor/jsqr-1.4.0.js" defer></script><script src="/portal/assets/cable-scan.js?v=1" defer></script><?php endif; ?></head>
 <body class="<?=$authPage ? 'auth-body' : 'workspace-body'?>">
 <?php if ($authPage): ?>
 <header class="auth-header"><a class="brand" href="/"><img src="/logo.gif" alt="" width="36" height="36"><span>PWG Quantum<small>Customer Portal</small></span></a><a href="/">Main website</a></header>
@@ -145,8 +145,27 @@ $hasMore = count($quoteRequests)>$perPage;
 <?php endif; elseif ($page === 'cables'): $cablesForPage = customer_cables_for_view($db,$owner); ?>
 <p class="page-intro">Cable records include specifications, available reports, and measurements. The QR labels on your hardware open the corresponding cable record.</p>
 <section class="panel"><h2>Assigned cables</h2><label class="search-label">Find a serial number<input type="search" placeholder="Search your cables" data-table-search></label><?php customer_cables_table($cablesForPage); ?></section>
-<section class="panel" id="request-cable"><h2>Register a Cable</h2><p class="muted">Already have a PWG cable? Enter the serial number on its label.</p>
-<form method="post" class="form-grid"><?php pf('cable_request'); ?><label>Cable serial number<input name="serial_number" required maxlength="32" pattern="[A-Za-z0-9_\-]+" autocapitalize="characters" spellcheck="false"></label><div class="full-width cable-register-actions"><button class="button primary" type="submit">Register a Cable</button><a class="button secondary" href="<?=pu('quote-request')?>">Request a Quote for Another Cable</a></div></form>
+<section class="panel" id="request-cable"><h2>Register a Cable</h2><p class="muted">Scan the QR code on your PWG cable or enter its printed serial number. PWG reviews the request before the cable appears in your account.</p>
+<form method="post" class="form-grid" id="cable-request-form">
+<?php pf('cable_request'); ?>
+<input type="hidden" name="cable_qr" value="">
+<label>Cable serial number<input name="serial_number" required maxlength="32" pattern="[A-Za-z0-9_\-]+" autocapitalize="characters" spellcheck="false"></label>
+<div class="full-width cable-register-actions">
+<button class="button primary" type="submit" id="cable-request-submit">Register a Cable</button>
+<button class="button secondary" type="button" id="cable-scan-toggle" aria-controls="cable-scanner" aria-expanded="false" hidden>Scan QR Code</button>
+<a class="button secondary" href="<?=pu('quote-request')?>">Request a Quote for Another Cable</a>
+</div>
+<div class="full-width cable-scanner" id="cable-scanner" hidden>
+<video id="cable-scan-video" playsinline muted hidden aria-label="Camera preview for QR scanning"></video>
+<div class="cable-register-actions">
+<button class="button secondary" type="button" id="cable-scan-camera">Start Camera</button>
+<label for="cable-qr-photo">Read a QR Code from a Photo<input id="cable-qr-photo" type="file" accept="image/*"></label>
+<button class="button secondary" type="button" id="cable-scan-close">Close Scanner</button>
+</div>
+</div>
+<p class="full-width cable-scan-status" id="cable-scan-status" role="status" aria-live="polite" hidden></p>
+<button class="button secondary full-width" type="button" id="cable-scan-clear" hidden>Use Serial Number Instead</button>
+</form>
 <?php $requests = pwg_portal_query($db, 'SELECT serial_number,status FROM pwg_portal_cable_requests WHERE customer_id=? ORDER BY created_at DESC,id DESC LIMIT 50', [$owner])->fetchAll(); if ($requests): ?>
 <h3>Your cable requests</h3><div class="table-wrap"><table><thead><tr><th>Serial number</th><th>Request status</th></tr></thead><tbody><?php foreach($requests as $request): ?><tr><td class="mono"><?=ph($request['serial_number'])?></td><td><?=badge($request['status'])?></td></tr><?php endforeach; ?></tbody></table></div>
 <?php endif; ?></section>
