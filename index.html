@@ -7,15 +7,18 @@
   <meta name="description" content="PWG Quantum (Phononic Waveguides) designs cryogenic cable and interconnect platforms for superconducting qubit control, cryogenic RF/microwave links, and advanced test &amp; measurement. Email us or view the product catalog.">
   <link rel="stylesheet" href="styles.css?v=2">
   <style>
-    .pwg-photo-row { display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, .9fr); gap:48px; align-items:start; margin-bottom:32px; }
-    .pwg-installation-photo { margin:0; min-width:0; }
-    .pwg-installation-photo img { display:block; width:100%; height:auto; max-height:480px; object-fit:contain; border-radius:8px; }
+    #hero .hero-inner,
+    .pwg-photo-row {
+      display:grid;
+      grid-template-columns:minmax(0, 1.18fr) minmax(0, .82fr);
+      gap:clamp(24px, 4vw, 56px);
+    }
+    .pwg-photo-row { align-items:start; margin-bottom:32px; }
     /* Homepage masthead */
     #hero {
       padding:calc(var(--header-height) + clamp(28px, 5vw, 68px)) 0 42px;
       background:linear-gradient(115deg, #edf4f9 0%, var(--color-bg) 62%);
     }
-    #hero .hero-inner { grid-template-columns:minmax(0, 1.18fr) minmax(0, .82fr); gap:clamp(24px, 4vw, 56px); }
     #hero .hero-title-context {
       display:block;
       margin-top:.36em;
@@ -25,19 +28,25 @@
       line-height:1.2;
       letter-spacing:-.022em;
     }
-    #hero .hero-figure { padding:8px; border:1px solid var(--color-border); border-radius:10px; background:var(--color-surface); }
-    #hero .hero-figure img { border:0; border-radius:5px; }
+    .pwg-home-photo {
+      margin:0;
+      min-width:0;
+      padding:8px;
+      border:1px solid var(--color-border);
+      border-radius:10px;
+      background:var(--color-surface);
+    }
+    .pwg-home-photo img { width:100%; height:auto; border:0; border-radius:5px; }
+    #products .pwg-home-photo img { height:300px; object-fit:cover; object-position:center; }
     @media (max-width:800px) {
-      #hero .hero-inner { grid-template-columns:minmax(0, 1fr); }
-      #hero .hero-figure { width:100%; max-width:500px; margin-inline:0; }
+      #hero .hero-inner, .pwg-photo-row { grid-template-columns:minmax(0, 1fr); }
+      #hero .pwg-home-photo, #products .pwg-home-photo { width:100%; max-width:500px; margin-inline:0; }
     }
     @media (max-width:620px) {
       #hero { padding-bottom:30px; }
       #hero .hero-actions { gap:10px; margin-top:24px; }
     }
     #products { padding-top:24px; }
-    #products .pwg-installation-photo img { height:300px; max-height:300px; object-fit:cover; object-position:center; border:1px solid var(--color-border); border-radius:var(--radius-sm); }
-    @media(max-width:760px) { .pwg-photo-row { grid-template-columns:1fr; gap:24px; } #products .pwg-installation-photo { max-width:320px; margin:0 auto; } .pwg-installation-photo img { max-height:420px; } }
   </style>
   <link rel="canonical" href="https://pwgquantum.com/">
 </head>
@@ -94,7 +103,7 @@
           </div>
         </div>
 
-        <div class="hero-figure">
+        <div class="hero-figure pwg-home-photo">
           <img src="cryostat-1.jpg" alt="Flexible coaxial cables connected inside a cryostat">
         </div>
       </div>
@@ -119,7 +128,7 @@
           <a href="https://pwgquantum.com/portal/?page=quote-configurator" class="btn btn-primary" style="margin-top: 36px;">Request a Quote</a>
         </div>
 
-        <figure class="pwg-installation-photo"><img src="cryostat-3.jpg" alt="Flexible cryogenic coaxial cable routing between cryostat stages" loading="lazy" width="960" height="1280"></figure>
+        <figure class="pwg-home-photo"><img src="cryostat-3.jpg" alt="Flexible cryogenic coaxial cable routing between cryostat stages" loading="lazy" width="960" height="1280"></figure>
         </div>
 
         <div class="spec-strip">

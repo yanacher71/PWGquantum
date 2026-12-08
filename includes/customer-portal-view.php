@@ -67,12 +67,12 @@ $customers = $ctx['admin'] ? pwg_portal_query($db, "SELECT id,name,email,company
 $allOrders = $ctx['admin'] ? pwg_portal_query($db, 'SELECT id,customer_id,order_number FROM pwg_portal_orders ORDER BY created_at DESC')->fetchAll() : [];
 $owner = $ctx['customer']['id'] ?? '';
 ?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title><?=ph($title)?> | PWG Customer Portal</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/portal/assets/portal.css?v=6"><script src="/portal/assets/portal.js?v=2" defer></script><?php if(in_array($page,['quote-request','quote-configurator'],true)): ?><script src="/portal/assets/rfq.js?v=1" defer></script><?php endif; ?></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title><?=ph($title)?> | PWG Customer Portal</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/portal/assets/portal.css?v=7"><script src="/portal/assets/portal.js?v=2" defer></script><?php if(in_array($page,['quote-request','quote-configurator'],true)): ?><script src="/portal/assets/rfq.js?v=1" defer></script><?php endif; ?></head>
 <body class="<?=$authPage ? 'auth-body' : 'workspace-body'?>">
 <?php if ($authPage): ?>
 <header class="auth-header"><a class="brand" href="/"><img src="/logo.gif" alt="" width="36" height="36"><span>PWG Quantum<small>Customer Portal</small></span></a><a href="/">Main website</a></header>
 <main class="auth-layout<?=$guestQuote?' rfq-guest':''?>"><?php if(!$guestQuote): ?><section class="auth-intro"><p class="eyebrow">PRECISION. CONNECTED.</p><h1>Your hardware.<br>Your records.<br>One place.</h1><p>Access your orders, cable records, measurement data, and documentation. Stay connected with the team that builds your interconnects.</p><div class="intro-rule"></div><p class="intro-foot">PWG Quantum · Phononic Waveguides</p></section><?php endif; ?>
-<section class="<?=$guestQuote?'rfq-guest-card':'auth-card'?>" aria-labelledby="page-title"><p class="eyebrow">PWG CUSTOMER PORTAL</p><?php if ($guestQuote): ?><h1 id="page-title"><?=ph($title)?></h1><?php else: ?><h2 id="page-title"><?=ph($title)?></h2><?php endif; ?>
+<section class="<?=$guestQuote?'rfq-guest-card':'auth-card'?>" aria-labelledby="page-title"><p class="eyebrow">PWG CUSTOMER PORTAL</p><h2 id="page-title"><?=ph($title)?></h2>
 <?php else: ?>
 <aside class="sidebar"><a class="brand" href="<?=$ctx['admin'] ? pu('admin') : pu('dashboard')?>"><img src="/logo.gif" alt="" width="36" height="36"><span>PWG Quantum<small><?=$ctx['admin'] ? 'Staff workspace' : 'Customer Portal'?></small></span></a>
 <nav class="portal-nav" aria-label="Portal navigation">
