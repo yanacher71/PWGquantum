@@ -48,6 +48,20 @@
     }
     #products { padding-top:24px; }
     #products .catalog-cta { flex-wrap:wrap; gap:12px; }
+    #performance-data .pwg-photo-row { align-items:center; }
+    #performance-data .section-head { margin-bottom:0; }
+    .performance-shot { position:relative; overflow:hidden; aspect-ratio:1280 / 923; border-radius:5px; }
+    .performance-shot img {
+      position:absolute;
+      top:50%;
+      left:50%;
+      width:72.109375%;
+      max-width:none;
+      transform:translate(-50%, -50%) rotate(90deg);
+    }
+    @media (max-width:800px) {
+      #performance-data .pwg-home-photo { width:100%; max-width:500px; margin-inline:0; }
+    }
   </style>
   <link rel="canonical" href="https://pwgquantum.com/">
 </head>
@@ -223,13 +237,20 @@
     <!-- ===================== PERFORMANCE DATA ===================== -->
     <section class="section section-alt" id="performance-data">
       <div class="section-inner">
-        <div class="section-head">
-          <h2>Performance Data</h2>
-          <p class="section-intro">
-            Characterization is in progress on production hardware. Curves and figures below will
-            be published as validated measurements become available &mdash; we don't publish
-            estimated numbers as measured results.
-          </p>
+        <div class="pwg-photo-row">
+          <div class="section-head">
+            <h2>Performance Data</h2>
+            <p class="section-intro">
+              Characterization is in progress on production hardware. Curves and figures below will
+              be published as validated measurements become available &mdash; we don't publish
+              estimated numbers as measured results.
+            </p>
+          </div>
+          <figure class="pwg-home-photo">
+            <div class="performance-shot">
+              <img src="photo_2026-12-04_15-46-40.jpg" alt="Flexible PWG coaxial cable with connectors on a gray background" width="923" height="1280" loading="lazy">
+            </div>
+          </figure>
         </div>
 
         <div class="perf-grid">
