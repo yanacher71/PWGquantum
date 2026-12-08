@@ -346,12 +346,25 @@ function pwg_portal_action(array $ctx): void {
     }
     if ($action === 'cable_request') {
         $customer = pwg_portal_require_customer($ctx);
-        $serial = pwg_portal_serial(pwg_portal_input('serial_number', 32));
+        $qr = pwg_portal_input('cable_qr', 180, false);
+        if ($qr === '') {
+            $serial = pwg_portal_serial(pwg_portal_input('serial_number', 32));
+        } else {
+            // A label is a published PWG capability URL, never a URL to fetch.
+            // Resolve it server-side; the request still grants no assignment.
+            pwg_portal_rate($db, 'cable_qr:' . $customer['id'], 12);
+            if (!preg_match('~\Ahttps://(?:www\.)?(?:pwgquantum\.com|phononicwaveguides\.com)/c/([a-f0-9]{32})(?:/report)?/?\z~D', $qr, $match)) {
+                throw new InvalidArgumentException('Scan a PWG cable label or enter the printed serial number.');
+            }
+            $labeled = pwg_portal_one($db, 'SELECT serial_number FROM pwg_cables WHERE public_token=?', [$match[1]]);
+            if (!$labeled) throw new InvalidArgumentException('Scan a PWG cable label or enter the printed serial number.');
+            $serial = pwg_portal_serial($labeled['serial_number']);
+        }
         if (pwg_portal_one($db, 'SELECT customer_id FROM pwg_portal_assignments WHERE customer_id=? AND serial_number=?', [$customer['id'], $serial])) {
             pwg_portal_flash('This cable is already in your account.'); pwg_portal_redirect('cables');
         }
         pwg_portal_rate($db, 'cable_request:' . $customer['id'], 12);
-        // Never look up an unassigned serial on behalf of a customer.
+        // Manual serial entry never looks up an unassigned cable.
         $duplicate = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
             ? ' ON DUPLICATE KEY UPDATE id=id' : ' ON CONFLICT (customer_id,serial_number) DO NOTHING';
         $id = pwg_portal_id();

@@ -269,6 +269,36 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
               and not database('SELECT serial_number FROM pwg_portal_assignments WHERE serial_number=?', ['NO-SUCH-CABLE']), 'Approval of a missing cable leaves the request pending and grants nothing')
         admin.post('admin_cable_review', page='admin-cables', request_id=unknown, decision='declined')
         check(b'Declined' in client_a.get('cables')[1], 'Staff can decline a request and the requesting customer sees the status')
+        qr_token = 'd' * 32
+        qr_label = 'https://pwgquantum.com/c/' + qr_token
+        database('INSERT INTO pwg_cables (serial_number,model_number,length_mm,status,public_token) VALUES (?,?,?,?,?)',
+                 ['TEST-QR', 'C1-QR', 300, 'passed', qr_token])
+        form = client_a.get('cables')[1]
+        check(b'Scan QR Code' in form and b'Read a QR Code from a Photo' in form
+              and b'cable-scan.js' in form and b'jsqr-1.4.0.js' in form,
+              'The signed-in registration form provides a camera and photo QR scanner')
+        check(client_a.request('/portal/?page=cables', {'csrf':'wrong', 'action':'cable_request', 'cable_qr':qr_label})[0] == 403,
+              'QR registration obeys the same CSRF protection as serial registration')
+        for bad_label in ('https://unrelated.example/c/' + qr_token, 'https://pwgquantum.com/c/' + 'e' * 32):
+            rejected = client_a.post('cable_request', page='cables', cable_qr=bad_label, serial_number='TEST-QR')[1]
+            check(b'Scan a PWG cable label or enter the printed serial number' in rejected
+                  and not database('SELECT id FROM pwg_portal_cable_requests WHERE serial_number=?', ['TEST-QR']),
+                  'Unknown or non-PWG QR labels do not fall through to a serial or create a request')
+        status, scanned, _, _ = client_a.post('cable_request', page='cables', cable_qr=qr_label,
+                                             serial_number='TEST-B', customer_id=bob, status='approved')
+        row = database('SELECT * FROM pwg_portal_cable_requests WHERE serial_number=?', ['TEST-QR'])[0]
+        check(status == 200 and b'Request sent to PWG for review' in scanned and row['status'] == 'pending'
+              and row['customer_id'] == alice and b'C1-QR' not in scanned and qr_token.encode() not in scanned
+              and not database('SELECT serial_number FROM pwg_portal_assignments WHERE serial_number=?', ['TEST-QR']),
+              'Scanning sends a pending request for the signed-in account, not an assignment or disclosure')
+        client_a.post('cable_request', page='cables', cable_qr=qr_label + '/report')
+        check(len(database('SELECT id FROM pwg_portal_cable_requests WHERE serial_number=?', ['TEST-QR'])) == 1,
+              'A second scan, including a QR report link, does not duplicate the request')
+        admin.post('admin_cable_review', page='admin-cables', request_id=row['id'], decision='approved')
+        check(b'C1-QR' in client_a.get('cables')[1] and b'C1-QR' not in client_b.get('cables')[1],
+              'A QR registration becomes visible only after staff approve it for the requesting account')
+        admin.post('admin_unassign', page='admin-cables', customer_id=alice, serial_number='TEST-QR')
+        database('DELETE FROM pwg_cables WHERE serial_number=?', ['TEST-QR'])
         pdf = b'%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n'
         for customer, order, title in [(alice, orders['ORDER-A'], 'Alice report'), (bob, orders['ORDER-B'], 'Bob report')]:
             csrf = re.search(rb'name="csrf" value="([a-f0-9]+)"', admin.get('admin-documents')[1])[1].decode()

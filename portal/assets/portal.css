@@ -27,3 +27,10 @@
 #rfq-cancel-edit[hidden]{display:none}
 
 .cable-register-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+
+/* Customer cable QR scanner. The photo and camera frames stay on the device. */
+.cable-scanner{border:1px solid var(--border);border-radius:8px;background:#f4f7fb;padding:16px;min-width:0}
+.cable-scanner video{display:block;width:100%;max-width:460px;max-height:320px;background:#0b233d;border-radius:8px;margin-bottom:16px;object-fit:contain}
+.cable-scanner input[type=file]{width:100%;max-width:315px}
+.cable-scan-status{margin:0;color:var(--muted)}
+#cable-scan-clear{justify-self:start}
