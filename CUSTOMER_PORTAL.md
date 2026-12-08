@@ -16,6 +16,14 @@ session. No new staff password or account is created during deployment.
    in **Cable assignments**, and upload PDFs in **Documents**.
 4. The customer signs in to view their orders, assigned cable records, available
    reports and measurement data, documents, and support conversations.
+   Assigned cables are visible immediately on **Overview** and **Cables &
+   measurements**, even if they are not linked to an order.
+   In **Cables & measurements → Add a cable**, customers may submit the serial
+   printed on their cable. The request does not expose cable data. Staff can
+   verify the serial and the requester's access in **Cable assignments → Cable
+   requests to review**, then **Approve and assign** or **Decline**. No email
+   is sent. Creating a catalog record in **Cable Admin** does not grant access;
+   use its **Assign to customer** shortcut to share it with an approved account.
 5. Staff review and reply to requests in **Support**. Customer replies reopen
    resolved requests. Account suspension immediately revokes active access.
 
@@ -36,7 +44,7 @@ PHP 8.1+ with PDO MySQL and PHP sessions is required. The first portal request
 creates the additive `pwg_portal_*` tables and indexes using the configured
 database account. It does not alter or overwrite `pwg_cables`, `pwg_batches`,
 existing report files, or measurement records. Subsequent requests check the
-schema version rather than rebuilding indexes. The account needs CREATE and
+schema version rather than rebuilding indexes. The v2 upgrade adds only the cable-request table. The account needs CREATE and
 INDEX privileges on its own database for initialization.
 
 Customer PDFs are stored in `pwg-portal-storage` next to `pwg-db-config.php`,

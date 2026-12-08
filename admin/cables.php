@@ -132,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['save'])) {
                 $stmt->execute([bin2hex(random_bytes(16)),$serial,$model,$fields['cable_family'],$fields['length_mm'],$fields['outer_diameter_mm'],$fields['connector_a'],$fields['connector_b'],$fields['manufacture_date'],$fields['lot_number'],$fields['batch_id'],$fields['status'],$fields['source_doc_id'],$fields['notes']]);
             } catch(Throwable $e){ $error=!empty($_POST['duplicate_new']) ? 'Could not create duplicate. Choose a unique serial number and try again.' : 'Could not save cable record.'; }
             if ($error==='') {
-                $_SESSION['cable_save_message']='Cable record saved.';
+                $_SESSION['cable_save_message']='Cable saved in the catalog. To share it with a customer, use Assign to customer in Recent Cables.';
                 header('Location: /admin/cables.php', true, 303);
                 exit;
             }
@@ -166,8 +166,8 @@ $statuses=['prototype','testing','passed','failed','shipped'];
 .admin-table{width:100%;border-collapse:collapse}.admin-table th,.admin-table td{padding:10px;border-bottom:1px solid #e2e7ed;text-align:left}
 .notice{padding:12px;border:1px solid #ccd5df;border-radius:6px;margin:15px 0}@media(max-width:700px){.form-grid{grid-template-columns:1fr}}
 </style></head><body><main class="admin-wrap">
-<div class="admin-top"><div><h1>PWG Cable Admin</h1><p>Create and edit cable records.</p></div>
-<div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-secondary" href="/portal/?page=admin">Customer Portal Admin</a><a class="btn btn-secondary" href="/admin/bulk-measurements.php">Bulk measurement import</a><a class="btn btn-secondary" href="/admin/batches.php">Batch Admin</a><form method="post"><button class="btn btn-secondary" name="logout" value="1">Sign out</button></form></div></div>
+<div class="admin-top"><div><h1>PWG Cable Admin</h1><p>Create and edit cable records. Saving a record does not share it with customers.</p></div>
+<div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-secondary" href="/portal/?page=admin-cables">Customer cable assignments</a><a class="btn btn-secondary" href="/admin/bulk-measurements.php">Bulk measurement import</a><a class="btn btn-secondary" href="/admin/batches.php">Batch Admin</a><form method="post"><button class="btn btn-secondary" name="logout" value="1">Sign out</button></form></div></div>
 <?php if($message):?><div class="notice"><?=h($message)?></div><?php endif;?><?php if($error):?><div class="notice"><?=h($error)?></div><?php endif;?>
 <section class="panel"><h2><?= $duplicateNew?'New Cable (duplicate)':($edit?'Edit '.h($edit['serial_number']):'New Cable') ?></h2>
 <button class="btn btn-secondary" type="button" id="duplicate-previous" data-cable="<?=h(json_encode($previousCable, JSON_THROW_ON_ERROR))?>" <?=$previousCable?'':'disabled'?>>Duplicate previous cable</button>
@@ -216,7 +216,8 @@ $statuses=['prototype','testing','passed','failed','shipped'];
 <?php endif;?>
 </td>
 <td>
-<a href="/admin/measurements.php?id=<?=rawurlencode($r['serial_number'])?>">Measurements</a>
+<a href="/portal/?page=admin-cables&amp;serial=<?=rawurlencode($r['serial_number'])?>">Assign to customer</a>
+&nbsp;|&nbsp; <a href="/admin/measurements.php?id=<?=rawurlencode($r['serial_number'])?>">Measurements</a>
 &nbsp;|&nbsp; <a href="/admin/cables.php?edit=<?=rawurlencode($r['serial_number'])?>">Edit</a>
 &nbsp;|&nbsp; <a href="/cable.php?id=<?=rawurlencode($r['serial_number'])?>" target="_blank">Cable Page</a>
 <?php if (!empty($r['public_token'])): ?>
