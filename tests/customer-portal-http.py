@@ -207,6 +207,7 @@ with tempfile.TemporaryDirectory(prefix='pwg-portal-tests-') as temporary:
         check(status == 200 and b'Configure a C1 cable' in body and b'value="alice@example.test" readonly' in body, 'The Cables quote link opens the configurator with the signed-in customer')
         body = client_a.get('cables')[1]
         check(b'TEST-A' in body and b'TEST-B' not in body and ('/c/' + 'a' * 32).encode() in body, 'Customers see only their assigned cables with existing QR-token links')
+        check(b'class="button primary small" href="/c/' + b'a' * 32 + b'">View Cable</a>' in body, 'Assigned cable record uses a primary button and preserves the existing link')
         dashboard = client_a.get('dashboard')[1]
         check(b'TEST-A' in dashboard and b'TEST-B' not in dashboard and b'#request-cable' in dashboard, 'Dashboard shows assigned serials and a request link without exposing other customers’ cables')
         status, body, _, _ = admin.post('admin_assign', page='admin-cables', customer_id=alice, serial_number='TEST-C', order_id='')

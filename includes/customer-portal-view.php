@@ -30,7 +30,7 @@ function order_select(array $orders, string $selected = ''): void {
 function cable_link(array $row): string {
     $token = $row['public_token'] ?? '';
     if (!is_string($token) || !preg_match('/\A[a-f0-9]{32}\z/D', $token)) return '<span class="muted">Record link pending</span>';
-    return '<a class="text-link" href="/c/' . ph($token) . '">View cable</a>';
+    return '<a class="button primary small" href="/c/' . ph($token) . '">View Cable</a>';
 }
 function cable_table(array $rows): void {
     if (!$rows) { empty_panel('No cables assigned yet', 'Ask PWG to add your cable using its serial number.'); return; }
