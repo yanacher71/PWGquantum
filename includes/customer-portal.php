@@ -382,14 +382,32 @@ function pwg_portal_action(array $ctx): void {
         catch (Throwable $e) { unlink($target); throw $e; }
         pwg_portal_audit($db, $ctx, 'document.uploaded', $id); pwg_portal_flash('Document uploaded.'); pwg_portal_redirect('admin-documents');
     }
-    if ($action === 'ticket_create') {
-        $user = pwg_portal_require_customer($ctx); $subject = pwg_portal_input('subject', 200); $body = pwg_portal_input('message', 10000);
+    if (in_array($action, ['ticket_create', 'quote_request'], true)) {
+        $user = pwg_portal_require_customer($ctx);
+        $quote = $action === 'quote_request';
+        if ($quote) {
+            $subject = 'Quote request: ' . pwg_portal_input('subject', 160);
+            $details = pwg_portal_input('details', 8000);
+            $reference = pwg_portal_input('reference', 100, false);
+            $neededBy = pwg_portal_input('needed_by', 10, false);
+            if ($neededBy !== '') {
+                $date = DateTimeImmutable::createFromFormat('!Y-m-d', $neededBy);
+                if (!$date || $date->format('Y-m-d') !== $neededBy) throw new InvalidArgumentException('Enter a valid requested delivery date.');
+            }
+            $body = "Requested items and quantities:\n" . $details
+                . ($reference === '' ? '' : "\n\nCustomer reference: " . $reference)
+                . ($neededBy === '' ? '' : "\nRequested delivery date: " . $neededBy);
+        } else {
+            $subject = pwg_portal_input('subject', 200);
+            $body = pwg_portal_input('message', 10000);
+        }
         pwg_portal_rate($db, 'ticket:' . $user['id'], 15); $id = pwg_portal_id();
         $db->beginTransaction();
         try {
             pwg_portal_query($db, 'INSERT INTO pwg_portal_tickets (id,customer_id,subject,status,created_at,updated_at) VALUES (?,?,?,\'open\',?,?)', [$id, $user['id'], $subject, pwg_portal_now(), pwg_portal_now()]);
             pwg_portal_query($db, 'INSERT INTO pwg_portal_messages (id,ticket_id,author,body,created_at) VALUES (?,?,?,?,?)', [pwg_portal_id(), $id, $user['id'], $body, pwg_portal_now()]); $db->commit();
         } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+        if ($quote) pwg_portal_flash('Quote request sent to PWG. This is not an order. Check this conversation for replies.');
         pwg_portal_redirect('ticket', ['id' => $id]);
     }
     if ($action === 'ticket_reply') {
