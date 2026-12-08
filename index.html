@@ -5,13 +5,69 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PWG Quantum | Cryogenic Interconnect Platforms for Superconducting Quantum Systems</title>
   <meta name="description" content="PWG Quantum (Phononic Waveguides) designs cryogenic cable and interconnect platforms for superconducting qubit control, cryogenic RF/microwave links, and advanced test &amp; measurement. Email us or view the product catalog.">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="styles.css">
   <style>
     .pwg-photo-row { display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, .9fr); gap:48px; align-items:start; margin-bottom:32px; }
     .pwg-installation-photo { margin:0; min-width:0; }
     .pwg-installation-photo img { display:block; width:100%; height:auto; max-height:480px; object-fit:contain; border-radius:8px; }
-    #hero { padding-bottom:32px; }
+    /* Homepage brand and masthead */
+    .pwg-lockup { display:inline-flex; align-items:center; gap:12px; flex:none; }
+    .pwg-wave { width:88px; height:auto; flex:none; mix-blend-mode:multiply; }
+    .pwg-lockup .logo-text { border-inline-start:1px solid var(--color-border-strong); padding-inline-start:12px; }
+    .pwg-lockup .logo-title { font-size:1.16rem; line-height:1.15; font-weight:730; letter-spacing:-.035em; white-space:nowrap; }
+    .pwg-lockup .logo-title span { color:var(--color-accent); }
+    .pwg-lockup .logo-sub { margin-top:3px; font-size:.7rem; letter-spacing:.025em; white-space:nowrap; }
+    #hero {
+      padding:calc(var(--header-height) + clamp(28px, 5vw, 68px)) 0 42px;
+      background:linear-gradient(115deg, #edf4f9 0%, var(--color-bg) 62%);
+    }
+    #hero .hero-inner { grid-template-columns:minmax(0, 1.18fr) minmax(0, .82fr); gap:clamp(24px, 4vw, 56px); }
+    #hero .hero-copy::before {
+      content:"";
+      display:block;
+      width:66px;
+      height:3px;
+      border-radius:2px;
+      margin-bottom:clamp(14px, 2.4vw, 25px);
+      background:linear-gradient(90deg, var(--color-accent), #4088b5 64%, #bfceda);
+    }
+    #hero .hero-title {
+      font-size:clamp(1.95rem, 4.6vw, 3.5rem);
+      font-weight:720;
+      line-height:1.04;
+      letter-spacing:-.048em;
+      text-wrap:balance;
+    }
+    #hero .hero-title-context {
+      display:block;
+      margin-top:.36em;
+      color:var(--color-accent);
+      font-size:clamp(1.12rem, 2.4vw, 1.9rem);
+      font-weight:620;
+      line-height:1.2;
+      letter-spacing:-.022em;
+    }
+    #hero .hero-figure { padding:8px; border:1px solid var(--color-border); border-radius:10px; background:var(--color-surface); }
+    #hero .hero-figure img { border:0; border-radius:5px; }
+    .footer-brand.pwg-lockup { gap:10px; }
+    .footer-brand .pwg-wave { width:68px; }
+    @media (min-width:801px) and (max-width:1040px) {
+      .header-inner { gap:16px; padding-inline:24px; }
+      .main-nav ul { gap:clamp(12px, 2vw, 24px); }
+      .pwg-wave { width:70px; }
+      .pwg-lockup, .pwg-lockup .logo-text { gap:8px; }
+      .pwg-lockup .logo-text { padding-inline-start:8px; }
+    }
+    @media (max-width:800px) {
+      #hero .hero-inner { grid-template-columns:minmax(0, 1fr); }
+      #hero .hero-figure { width:100%; max-width:500px; margin-inline:0; }
+    }
+    @media (max-width:620px) {
+      .pwg-wave { width:66px; }
+      .pwg-lockup .logo-title { font-size:1.02rem; }
+      #hero { padding-bottom:30px; }
+      #hero .hero-actions { gap:10px; margin-top:24px; }
+    }
     #products { padding-top:24px; }
     #products .pwg-installation-photo img { height:300px; max-height:300px; object-fit:cover; object-position:center; border:1px solid var(--color-border); border-radius:var(--radius-sm); }
     @media(max-width:760px) { .pwg-photo-row { grid-template-columns:1fr; gap:24px; } #products .pwg-installation-photo { max-width:320px; margin:0 auto; } .pwg-installation-photo img { max-height:420px; } }
@@ -23,12 +79,10 @@
   <!-- ===================== HEADER / NAVIGATION ===================== -->
   <header class="site-header" id="site-header">
     <div class="header-inner">
-      <a href="#top" class="logo" aria-label="PWG Quantum home">
-        <span class="logo-mark">
-          <img src="logo.gif" alt="PWG Quantum" width="32" height="32">
-        </span>
+      <a href="#top" class="logo pwg-lockup" aria-label="PWG Quantum home">
+        <img src="assets/pwg-wave.webp" class="pwg-wave" alt="" width="320" height="142">
         <span class="logo-text">
-          <span class="logo-title">PWG Quantum</span>
+          <span class="logo-title">PWG <span>Quantum</span></span>
           <span class="logo-sub">Phononic Waveguides</span>
         </span>
       </a>
@@ -58,8 +112,7 @@
     <section class="hero" id="hero">
       <div class="hero-inner">
         <div class="hero-copy">
-          <!-- img src="big_logo.gif" alt="PWG Quantum" class="hero-logo"-->
-          <h1>Precision Cryogenic Connectivity for Scalable Quantum Systems</h1>
+          <h1 class="hero-title">Precision Cryogenic Connectivity <span class="hero-title-context">for Scalable Quantum Systems</span></h1>
           <p class="hero-lede">
             <strong>We provide scalable, flexible, low-loss cryogenic interconnect for quantum
             computing.</strong> PWG Quantum develops cryogenic cable and interconnect platforms built
@@ -305,10 +358,10 @@
   <!-- ===================== FOOTER ===================== -->
   <footer class="site-footer">
     <div class="section-inner footer-inner">
-      <div class="footer-brand">
-        <img src="logo.gif" alt="PWG Quantum" width="28" height="28" class="footer-logo">
-        <span class="footer-text">
-          <span class="logo-title">PWG Quantum</span>
+      <div class="footer-brand pwg-lockup">
+        <img src="assets/pwg-wave.webp" class="pwg-wave" alt="" width="320" height="142" loading="lazy">
+        <span class="logo-text">
+          <span class="logo-title">PWG <span>Quantum</span></span>
           <span class="logo-sub">Phononic Waveguides</span>
         </span>
       </div>
