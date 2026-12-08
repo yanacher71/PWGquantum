@@ -227,7 +227,8 @@ p { color: var(--color-ink-secondary); max-width: 62ch; }
 .pwg-lockup .logo-text { border-inline-start:1px solid var(--color-border-strong); padding-inline-start:12px; }
 .pwg-lockup .logo-title { font-size:1.16rem; line-height:1.15; font-weight:730; letter-spacing:-.035em; white-space:nowrap; }
 .pwg-lockup .logo-title span { color:var(--color-accent); }
-.pwg-lockup .logo-sub { margin-top:3px; font-size:.7rem; letter-spacing:.025em; white-space:nowrap; }
+.pwg-lockup .logo-sub { display:block; margin-top:3px; font-size:.7rem; font-weight:400; letter-spacing:.025em; white-space:nowrap; }
+.pwg-lockup .logo-sub strong { color:var(--color-ink); font-weight:750; }
 
 .main-nav ul {
   display: flex;
