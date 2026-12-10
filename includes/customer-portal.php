@@ -282,6 +282,30 @@ function pwg_portal_action(array $ctx): void {
         unset($_SESSION['pwg_customer_id'], $_SESSION['pwg_customer_version']);
         pwg_portal_flash('Password updated. Sign in with your new password.'); pwg_portal_redirect('login');
     }
+    if ($action === 'admin_delete_customer') {
+        $id = pwg_portal_input('customer_id', 32);
+        if (pwg_portal_input('confirm_delete', 10) !== 'DELETE') throw new InvalidArgumentException('Type DELETE to confirm.');
+        $db->beginTransaction();
+        try {
+            $lock = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            if (!pwg_portal_one($db, 'SELECT id FROM pwg_portal_customers WHERE id=?' . $lock, [$id])) throw new InvalidArgumentException('Customer not found.');
+            // Preserve commercial and support records: suspend accounts with such history instead.
+            foreach (['orders','documents','tickets','rfq'] as $table) {
+                if (pwg_portal_one($db, 'SELECT id FROM pwg_portal_' . $table . ' WHERE customer_id=? LIMIT 1', [$id])) {
+                    throw new InvalidArgumentException('This account has commercial or support history. Suspend it instead to preserve records.');
+                }
+            }
+            foreach (['assignments','cable_requests','resets'] as $table) {
+                pwg_portal_query($db, 'DELETE FROM pwg_portal_' . $table . ' WHERE customer_id=?', [$id]);
+            }
+            pwg_portal_query($db, 'DELETE FROM pwg_portal_customers WHERE id=?', [$id]);
+            pwg_portal_audit($db, $ctx, 'customer.deleted', $id);
+            $db->commit();
+        } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+        unset($_SESSION['pwg_portal_recovery']);
+        pwg_portal_flash('Customer account deleted. Production cables and measurements are unchanged.');
+        pwg_portal_redirect('admin');
+    }
     if ($action === 'admin_customer') {
         $id = pwg_portal_input('customer_id', 32); $status = pwg_portal_input('status', 16);
         if (!in_array($status, ['approved', 'pending', 'suspended'], true)) throw new InvalidArgumentException('Invalid account status.');
