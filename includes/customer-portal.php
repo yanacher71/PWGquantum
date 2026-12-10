@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/customer-rfq.php';
+require_once __DIR__ . '/portal-organizations.php';
 
 /* Customer accounts extend the existing cable database. Production secrets stay
  * in the existing pwg-db-config.php above the public document root. */
@@ -131,6 +132,7 @@ function pwg_portal_start(): array {
     $db = new PDO($dsn, $config['username'] ?? null, $config['password'] ?? null, $options);
     if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') $db->exec('PRAGMA foreign_keys = ON');
     pwg_portal_schema($db);
+    pwg_org_schema($db);
     $customer = null;
     if (!empty($_SESSION['pwg_customer_id'])) {
         $customer = pwg_portal_one($db, 'SELECT id,name,email,company,status,auth_version,created_at FROM pwg_portal_customers WHERE id=?', [$_SESSION['pwg_customer_id']]);
@@ -282,6 +284,7 @@ function pwg_portal_action(array $ctx): void {
         unset($_SESSION['pwg_customer_id'], $_SESSION['pwg_customer_version']);
         pwg_portal_flash('Password updated. Sign in with your new password.'); pwg_portal_redirect('login');
     }
+    if ($action === 'admin_org_save') pwg_org_save($ctx);
     if ($action === 'admin_archive_customer') {
         $id = pwg_portal_input('customer_id', 32);
         if (!pwg_portal_one($db, 'SELECT id FROM pwg_portal_customers WHERE id=?', [$id])) throw new InvalidArgumentException('Customer not found.');
